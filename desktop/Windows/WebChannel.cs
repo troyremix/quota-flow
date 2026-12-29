@@ -15,6 +15,8 @@ namespace QuotaFlow
         readonly Func<Task<object>> collect;
         bool ready,disposed;
         long navigation;
+        ulong? destination;
+        int retryPulses,delay=2;
 
         public WebChannel(CoreWebView2 core,string origin,string device,Func<Task<object>> collect)
         {
@@ -23,6 +25,7 @@ namespace QuotaFlow
             this.collect=collect;
             tick=JsonConvert.SerializeObject(new {type="tick",device});
             core.NavigationStarting+=Starting;
+            core.NavigationCompleted+=Completed;
             core.WebMessageReceived+=Receive;
         }
 
@@ -35,12 +38,34 @@ namespace QuotaFlow
         {
             ready=false;
             navigation++;
+            retryPulses=0;
+            destination=Trusted(args.Uri,origin)?args.NavigationId:(ulong?)null;
+            if(!destination.HasValue)delay=2;
+        }
+        void Completed(object sender,CoreWebView2NavigationCompletedEventArgs args)
+        {
+            // At Windows startup the network may become available after the
+            // tray app starts. Never interrupt sign-in or retry a 401/403.
+            if(disposed||args.NavigationId!=destination||ready)return;
+            if(args.HttpStatusCode>=400&&args.HttpStatusCode<500)return;
+            var error=args.WebErrorStatus;
+            if(args.HttpStatusCode>=500 || error==CoreWebView2WebErrorStatus.HostNameNotResolved ||
+                error==CoreWebView2WebErrorStatus.CannotConnect || error==CoreWebView2WebErrorStatus.Disconnected ||
+                error==CoreWebView2WebErrorStatus.Timeout || error==CoreWebView2WebErrorStatus.ConnectionAborted ||
+                error==CoreWebView2WebErrorStatus.ConnectionReset || error==CoreWebView2WebErrorStatus.ServerUnreachable ||
+                error==CoreWebView2WebErrorStatus.UnexpectedError)
+            {
+                retryPulses=delay;
+                delay=Math.Min(6,delay*2);
+            }
         }
         public void Pulse()
         {
             try
             {
-                if(!disposed&&ready&&Trusted(core.Source,origin))core.PostWebMessageAsJson(tick);
+                if(disposed)return;
+                if(ready&&Trusted(core.Source,origin))core.PostWebMessageAsJson(tick);
+                else if(!ready&&retryPulses>0&&--retryPulses==0)core.Navigate(origin+"/desktop");
             }
             catch{ready=false;}
         }
@@ -50,7 +75,7 @@ namespace QuotaFlow
             {
                 if(disposed||!Trusted(core.Source,origin)||!Trusted(args.Source,origin))return;
                 var command=args.TryGetWebMessageAsString();
-                if(command=="ready"){ready=true;Pulse();return;}
+                if(command=="ready"){retryPulses=0;delay=2;ready=true;Pulse();return;}
                 if(command!="collect"||!ready)return;
                 var before=navigation;
                 var result=await collect();
@@ -65,6 +90,7 @@ namespace QuotaFlow
             try
             {
                 core.NavigationStarting-=Starting;
+                core.NavigationCompleted-=Completed;
                 core.WebMessageReceived-=Receive;
             }
             catch{ /* Browser process may already have exited. */ }

@@ -32,7 +32,7 @@ namespace QuotaFlow
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var profile=Path.Combine(Path.GetTempPath(),"qf-chrome-"+Guid.NewGuid().ToString("N"));
-            int result=1,reads=0;
+            int result=1,reads=0,visits=0;
             using(var form=new Form{Width=590,Height=570})
             using(var view=new WebView2{Dock=DockStyle.Fill})
             using(var watchdog=new Timer{Interval=45000})
@@ -53,6 +53,12 @@ namespace QuotaFlow
                         core.Settings.AreHostObjectsAllowed=false;
                         core.AddWebResourceRequestedFilter(origin+"/*",CoreWebView2WebResourceContext.All);
                         core.WebResourceRequested+=(source,req)=>{
+                            if(req.Request.Uri==origin+"/desktop" && ++visits==1)
+                            {
+                                req.Response=env.CreateWebResourceResponse(new MemoryStream(new byte[0]),503,
+                                    "Service Unavailable","Content-Type: text/plain; charset=utf-8");
+                                return;
+                            }
                             req.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(page)),200,
                                 "OK","Content-Type: text/html; charset=utf-8");
                         };
@@ -64,14 +70,16 @@ namespace QuotaFlow
                         });
                         core.WebMessageReceived+=(source,arg)=>{
                             var msg=arg.TryGetWebMessageAsString();
-                            if(msg=="minimize"){form.Hide();pulse.Start();}
-                            if(msg=="complete"&&reads==1&&!form.Visible)
+                            if(msg=="minimize"){form.Hide();}
+                            if(msg=="complete"&&visits==2&&reads==1&&!form.Visible)
                             {
                                 result=0;
+                                Console.WriteLine("OK automatic recovery from a failed initial request");
                                 Console.WriteLine("OK native heartbeat and async quota response while hidden");
                                 form.BeginInvoke(new Action(()=>form.Close()));
                             }
                         };
+                        pulse.Start();
                         core.Navigate(origin+"/desktop");
                     }
                     catch(Exception ex){Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message);form.Close();}

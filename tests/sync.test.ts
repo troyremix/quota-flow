@@ -299,3 +299,47 @@ test('optional plan and price persist independently from the automatic readings 
   assert.equal(projectFeed(ledger,feed,start).data.subs[1].price,24)
   assert.equal(JSON.stringify(ledger).includes(device),false)
 })
+
+test('a delayed reset survives expired readings, omitted buckets and duplicate old provider data',async()=>{
+  const db=setup()
+  const send=async(body:unknown,offset:number)=>{
+    const result=await liveAPI(syncRequest('alice',body),db,start+offset)
+    assert.equal(result.status,200)
+    return (await (await liveAPI(syncRequest('alice'),db,start+offset)).json()).feed as LiveFeed
+  }
+  await send(pairing,0)
+  await send(upload,200)
+  const delayed=structuredClone(sample)
+  delayed.codex.windows[0].left=0
+  assert.equal((await send({...upload,report:delayed},61000)).events.length,0)
+  const omitted=structuredClone(delayed)
+  omitted.codex.windows.shift()
+  const without=await send({...upload,report:omitted},68000)
+  assert.equal(without.codex!.windows.length,1)
+  assert.ok(!('history' in without))
+  const after=structuredClone(sample)
+  after.codex.windows[0].next=start+5*3600000
+  after.codex.windows[0].left=95
+  const updated=await send({...upload,report:after},76000)
+  assert.equal(updated.events.length,1)
+  assert.deepEqual(updated.events[0],{provider:'codex',group:'codex',id:'primary',at:start+60000,before:50})
+  assert.equal(updated.codex!.windows[0].resets,1)
+  const hidden=await send({...upload,report:omitted},83000)
+  assert.equal(projectFeed(emptyLedger(),hidden,start+83000).links.get('qf_live_codex')!.count,1)
+  await send({...upload,report:delayed},90000)
+  const restored=await send({...upload,report:after},99000)
+  assert.equal(restored.events.length,1)
+  assert.equal(restored.codex!.windows[0].resets,1)
+  await send({action:'disconnect',device},106000)
+  await send(pairing,107000)
+  const clean=await send({...upload,report:after},108000)
+  assert.equal(clean.events.length,0)
+  assert.equal(clean.codex!.windows[0].resets,0)
+})
+
+test('expired first reading cannot create a historical reset before pairing',()=>{
+  const invalid=acceptReport(emptyFeed(device,start+70000),sample,start+70000)
+  const after=structuredClone(sample)
+  after.codex.windows[0].next=start+5*3600000
+  assert.equal(acceptReport(invalid,after,start+80000).events.length,0)
+})

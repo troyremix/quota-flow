@@ -33,7 +33,9 @@ export function projectFeed(base:Ledger,feed:LiveFeed|null,now:number,online=tru
     // Always display the named product first. An unused third-party bucket
     // must not hide a depleted Gemini or general-purpose Codex bucket.
     const main=groups.find(g=>g.id===provider)??groups[0]
-    const count=snapshot?.windows.reduce((sum,w)=>sum+w.resets,0)??0
+    const active=new Set(snapshot?.windows.map(slotKey))
+    const absent=feed.events.filter(e=>e.provider===provider&&!active.has(slotKey(e))).length
+    const count=(snapshot?.windows.reduce((sum,w)=>sum+w.resets,0)??0)+absent
     links.set(sub.id,{sub,source,provider,snapshot,groups,main,count})
     if(source)subs[subs.indexOf(source)]=sub
     else subs.push(sub)

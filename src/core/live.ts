@@ -44,7 +44,21 @@ export function emptyFeed(device:string,at:number):LiveFeed{
   return {device,pairedAt:at,receivedAt:0,requestedAt:0,codex:null,gemini:null,events:[]}
 }
 
-export function acceptReport(feed:LiveFeed,report:QuotaReport,now:number):LiveFeed{
+// This bounded, server-only history keeps the last confirmed cycle per
+// window. A late provider response may temporarily omit a group or continue
+// to report yesterday's deadline. Neither cancels an observed reset.
+const checkpoint=z.strictObject({
+  provider:z.enum(providersLive),group,id:slot,next:epoch.nullable(),
+  left:z.number().min(0).max(100).nullable(),resets:z.number().int().nonnegative(),
+})
+type Checkpoint=z.infer<typeof checkpoint>
+const counterKey=(c:Checkpoint)=>c.provider+'_'+slotKey(c)
+export function resetHistory(value?:unknown){
+  const stored=z.array(checkpoint).max(96).catch([]).parse(value)
+  return new Map(stored.map(c=>[counterKey(c),c]))
+}
+
+export function acceptReport(feed:LiveFeed,report:QuotaReport,now:number,history=resetHistory()):LiveFeed{
   const next={...feed,receivedAt:now,events:[...feed.events]}
   for(const provider of providersLive){
     const prev=feed[provider]
@@ -53,14 +67,25 @@ export function acceptReport(feed:LiveFeed,report:QuotaReport,now:number):LiveFe
       next[provider]=prev?{...prev,status:value.status}:{...value,windows:[],at:0}
       continue
     }
+    const remember=(w:LiveWindow,at:number)=>{
+      const c:Checkpoint={provider,group:w.group,id:w.id,left:w.left,resets:w.resets,
+        next:w.next!==null&&w.next>at?w.next:null}
+      const key=counterKey(c)
+      if(c.next===null&&history.has(key))return
+      history.delete(key)
+      history.set(key,c)
+    }
+    // Also accepts existing records created before checkpoints were stored.
+    if(prev)for(const w of prev.windows)remember(w,prev.at)
     const windows=value.windows.map(w=>{
-      const old=prev?.windows.find(x=>slotKey(x)===slotKey(w))
-      // Only count an observed transition, never extrapolate missed cycles
-      // or fabricate a full balance when a timer reaches zero.
-      const observed=old && old.next!==null && old.next>prev!.at && old.next<=now &&
+      const old=history.get(provider+'_'+slotKey(w))
+      // Require an actual new cycle. Never infer a full balance from a timer.
+      const observed=old && old.next!==null && old.next<=now &&
         w.next!==null && w.next>now && w.next>old.next+1000
       if(observed)next.events.unshift({provider,group:w.group,id:w.id,at:old.next!,before:old.left})
-      return {...w,resets:(old?.resets??0)+(observed?1:0)}
+      const current={...w,resets:(old?.resets??0)+(observed?1:0)}
+      remember(current,now)
+      return current
     })
     next[provider]={...value,windows,at:now}
   }

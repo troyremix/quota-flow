@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {acceptReport,deviceSchema,emptyFeed,feedSchema,POKE_GAP,reportSchema,type LiveFeed} from '../src/core/live'
+import {acceptReport,deviceSchema,emptyFeed,feedSchema,POKE_GAP,reportSchema,resetHistory,type LiveFeed} from '../src/core/live'
 import type {Database} from './api'
 
 const action=z.discriminatedUnion('action',[
@@ -72,8 +72,9 @@ export async function liveAPI(request:Request,db:Database,now=Date.now()){
     return reply({feed,serverTime:now})
   }
   if(now-row.received_at<5000)return invalid(429)
-  const next=acceptReport(feed,a.report,now)
-  const payload=JSON.stringify({codex:next.codex,gemini:next.gemini,events:next.events})
+  const history=resetHistory(JSON.parse(row.payload).history)
+  const next=acceptReport(feed,a.report,now,history)
+  const payload=JSON.stringify({codex:next.codex,gemini:next.gemini,events:next.events,history:[...history.values()].slice(-96)})
   const result=await db.prepare('UPDATE quota_feeds SET received_at=?,payload=? WHERE owner=? AND device=? AND received_at=?')
     .bind(now,payload,owner,a.device,row.received_at).run()
   if(!result.meta.changes)return invalid(409)

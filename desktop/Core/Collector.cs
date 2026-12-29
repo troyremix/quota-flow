@@ -95,7 +95,7 @@ namespace QuotaFlow
             // The official app-server protocol only. Never start a thread or a model turn.
             var input = p.StandardInput;
             input.AutoFlush = true;
-            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"1.0.2\"}}}").ConfigureAwait(false);
+            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"1.0.3\"}}}").ConfigureAwait(false);
             var init = await Response(p,1).ConfigureAwait(false);
             if (init?["result"] == null) return Reading.Error("failed");
             await input.WriteLineAsync("{\"method\":\"initialized\"}").ConfigureAwait(false);

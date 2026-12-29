@@ -58,18 +58,11 @@ export function useLive(){
     inFlight.current=true
     last.current=Date.now()
     if(action==='refresh'){wait(true);setNote('')}
-    try{
-      let response=await request(action,expected)
-      if(token!==version.current)return
-      if(kind==='wake'&&response.feed&&response.serverTime-Math.max(response.feed.receivedAt,response.feed.requestedAt)>=POKE_GAP){
-        // A wake-up requests a fresh sample only when the last one is old.
-        // Keep the GET result if the secondary request is unavailable.
-        try{response=await request('refresh',response.feed.device)}catch{}
-      }
+    const display=(response:Awaited<ReturnType<typeof request>>)=>{
       if(token!==version.current)return
       const {feed:next,serverTime}=response
       const before=ref.current
-      if(!next||next.receivedAt!==before?.receivedAt||next.device!==before?.device||next.requestedAt!==before?.requestedAt){
+      if(!next||next.pairedAt!==before?.pairedAt||next.receivedAt!==before?.receivedAt||next.device!==before?.device||next.requestedAt!==before?.requestedAt){
         store(next)
         setFeed(next)
         ref.current=next
@@ -87,6 +80,18 @@ export function useLive(){
       }else{
         until.current=Date.now()+42000-(serverTime-next!.requestedAt)
         wait(true)
+      }
+    }
+    try{
+      const response=await request(action,expected)
+      if(token!==version.current)return
+      // Paint the latest available readings before asking Windows for another
+      // sample. A slow mobile uplink must not delay the first personal view.
+      display(response)
+      if(kind==='wake'&&response.feed&&response.serverTime-Math.max(response.feed.receivedAt,response.feed.requestedAt)>=POKE_GAP){
+        wait(true)
+        try{display(await request('refresh',response.feed.device))}
+        catch{if(token===version.current){wait(false);setNote('已显示最近读数，稍后再尝试刷新')}}
       }
     }catch(e){
       if(token!==version.current)return

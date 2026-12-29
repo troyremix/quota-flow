@@ -8,7 +8,7 @@ QuotaFlow · Windows 同步助手（Windows 10 / 11 x64）
 
    Google AI 使用 Antigravity 的模型额度。请安装支持 agy usage --json 的新版 Antigravity CLI。
    需要时，在终端运行 agy login，选择使用个人 Google 账号登录。
-   https://antigravity.google/docs/getting-started/
+   https://antigravity.google/docs/getting-started?tab=cli#setup
 
 3. 双击 QuotaFlowSync.exe，粘贴私密版「设置 → 自动同步」中的站点地址。
    用和手机相同的 ChatGPT 账号登录私密版，再点「连接这台电脑」。

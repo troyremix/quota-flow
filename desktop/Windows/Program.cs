@@ -206,7 +206,7 @@ namespace QuotaFlow
                 };
                 core.NavigationCompleted+=(_,e)=>{
                     if(disposed||web!=view)return;
-                    if(!e.IsSuccess){locationBar.Text="加载失败。请检查网络，或使用下方的「浏览器连接」。";return;}
+                    if(!e.IsSuccess||e.HttpStatusCode>=500){locationBar.Text="加载失败。请检查网络，或使用下方的「浏览器连接」。";return;}
                     if(Uri.TryCreate(core.Source,UriKind.Absolute,out var url) && url.GetLeftPart(UriPartial.Authority)==origin && url.AbsolutePath=="/")
                         core.Navigate(origin+"/desktop");
                 };

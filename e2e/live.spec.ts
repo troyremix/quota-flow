@@ -262,3 +262,30 @@ test('public app never probes for private readings or displays the destination',
   await expect(dialog(page).getByLabel('私密版地址')).toHaveCount(0)
   expect(requests).toEqual([])
 })
+
+test('the last confirmed reading paints immediately while a slow wake-up request is pending',async({page})=>{
+  const s=await service()
+  await s.pair()
+  await s.push(readings())
+  s.state.now+=20000
+  await s.attach(page)
+  let release!:()=>void
+  const wait=new Promise<void>(resolve=>{release=resolve})
+  let blocked=false
+  await page.route('**/api/live',async route=>{
+    if(route.request().method()==='POST'){
+      blocked=true
+      await wait
+    }
+    await route.fallback()
+  })
+  try{
+    await page.goto('./')
+    await expect.poll(()=>blocked).toBe(true)
+    expect(s.state.refreshes).toBe(0)
+    await expect(page.locator('.live-codex')).toContainText('剩余 82%')
+    await expect(page.locator('.live-gemini')).toContainText('剩余 68.5%')
+    await expect(page.locator('.hero-number')).toHaveText('55%')
+  }finally{release()}
+  await expect.poll(()=>s.state.refreshes).toBe(1)
+})

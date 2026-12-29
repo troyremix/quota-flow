@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <AssemblyName>QuotaFlowSync</AssemblyName>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <DebugType>none</DebugType>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

@@ -10,7 +10,7 @@ import {Bar,Confirm,Logo,SaveFooter,Select,Sheet} from './kit'
 import {NumberBox} from './Inputs'
 
 const download='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip'
-const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started/'}
+const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started?tab=cli#setup'}
 const label=(p:LiveProvider)=>p==='codex'?'Codex CLI':'Antigravity CLI'
 function percent(n:number,precise=false){
   if(precise||n===0||n===100)return digit(n)+'%'

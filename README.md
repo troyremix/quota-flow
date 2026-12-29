@@ -22,9 +22,9 @@
 
 这项功能需要配套的私密版和一台已登录的 Windows 10 或 11 电脑。公共 GitHub Pages 只处理本机数据。公开下载包不包含私密版地址或登录凭证。
 
-1. 用个人订阅账号登录官方 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/getting-started/)。若尚未登录，请在 Windows 终端分别执行 `codex login`、`agy login`。Codex 选择 ChatGPT 登录。Antigravity 选择个人 Google 账号。API 密钥不能提供个人订阅额度。
+1. 用个人订阅账号登录官方 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli#setup)。若尚未登录，请在 Windows 终端分别执行 `codex login`、`agy login`。Codex 选择 ChatGPT 登录。Antigravity 选择个人 Google 账号。API 密钥不能提供个人订阅额度。
 2. 在 Windows 解压完整 ZIP，运行 `QuotaFlowSync.exe`。需要 .NET Framework 4.8 和 Microsoft Edge WebView2。软件包未做商业代码签名，可比对 Release 中的 SHA-256 校验文件，不需要管理员权限。
-3. 从私密版「设置 → 自动同步」复制地址到助手，使用与手机相同的 ChatGPT 账号登录私密版，点「连接这台电脑」。可选择随 Windows 启动。关闭窗口后助手会在系统托盘继续运行。若内嵌登录受限，选「浏览器连接」，允许访问本机网络，登录完成后根据提示再点一次这个按钮。浏览器模式需要保留对应标签页，浏览器休眠可能延迟同步。
+3. 从私密版「设置 → 自动同步」复制地址到助手，使用与手机相同的 ChatGPT 账号登录私密版，点「连接这台电脑」。可选择随 Windows 启动。关闭窗口后助手会在系统托盘继续运行。开机时网络还没连上，助手会自动重试加载私密版。若内嵌登录受限，选「浏览器连接」，允许访问本机网络，登录完成后根据提示再点一次这个按钮。浏览器模式需要保留对应标签页，浏览器休眠可能延迟同步。
 4. 用 iPhone、iPad 或电脑登录同一私密版。私密版默认进入「我的空间」，尚未连接时显示连接引导。iPhone 推荐在 Safari 分享菜单里选「添加到主屏幕」。无需复制日志或反复录入用量。
 
 助手使用 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `account/rateLimits/read` 和 [Antigravity](https://antigravity.google/docs/cli/commands/usage) 的 `agy usage --json`，不创建模型对话。Google AI 读数代表 Antigravity 模型组的订阅额度，与 Gemini 网页、AI Studio 或 Google Cloud 计费额度各自独立。桌面端没有可用的命令行工具时，请单独安装或更新 CLI 并重启助手。
