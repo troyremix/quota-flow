@@ -1,9 +1,11 @@
 import {createRoot} from 'react-dom/client'
 import App from './App'
 import './style.css'
+import './dashboard.css'
+import './lists.css'
 import './sheets.css'
-import './mobile.css'
 import './live.css'
+import './mobile.css'
 
 createRoot(document.getElementById('root')!).render(<App/>)
 

@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {Check,ChevronRight,Clock3,FolderKanban, Link2, MessageSquareText, Plus, Trash2} from 'lucide-react'
 import {useApp, type Modal} from '../context'
 import {colors,digit,projectIcons,uid,round,safeUrl,unitText,type Project,type Session,type Subscription} from '../core/schema'
-import {actual,dateInput,dateStamp,sessionCounts} from '../core/quota'
+import {actual,dateInput,dateStamp,sessionCounts,timeSpent} from '../core/quota'
 import {amountsFor,saveProject,saveSession} from '../core/edit'
 import {Bar,Confirm,Edit,Logo,projectMarks,ProjectMark,SaveFooter,Select,Sheet} from './kit'
 import {DateBox,NumberBox} from './Inputs'
@@ -66,7 +66,7 @@ export function ProjectView({project:p}:{project:Project}){
       {p.description&&<p className="long-text">{p.description}</p>}
       <div className="field-card"><div className="tile-progress"><span>{p.progress===100?'已完成':'进行中'}</span><strong>{p.progress}%</strong></div>
         <Bar label="项目进度" value={p.progress}/>
-        <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次会话</span><span><Clock3 size={16}/>{minutes} 分钟</span></div></div>
+        <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次会话</span><span><Clock3 size={16}/>{timeSpent(minutes)}</span></div></div>
       {agents.length>0&&<p className="hint">使用过的订阅 · {agents.join('、')}</p>}
       <div>
         <div className="form-between"><h3>最近会话</h3>{sessions.length>0&&<button className="view-all" onClick={()=>go('sessions',{projectId:p.id})}>查看全部<ChevronRight size={16}/></button>}</div>
@@ -163,7 +163,7 @@ export function SessionView({session:s}:{session:Session}){
   </div>}>
     <div className="form-grid">
       <div className="sub-name"><Logo provider={sub?.provider||s.provider} size={46}/><div><h2>{s.title}</h2>
-        <small>{sub?.name||s.subName} · {dateStamp(s.at)}{s.minutes?' · '+s.minutes+' 分钟':''}</small></div></div>
+        <small>{sub?.name||s.subName} · {dateStamp(s.at)}{s.minutes?' · '+timeSpent(s.minutes):''}</small></div></div>
       {p?<button className="btn subtle" onClick={()=>open({type:'projectView',id:p.id})}><FolderKanban size={17}/>{p.name}<ChevronRight size={16}/></button>:s.projectName?<p className="hint">原项目 · {s.projectName}</p>:null}
       {!!s.amounts.length&&<dl className="kv field-card">{s.amounts.map(a=><div key={a.id}><dt>{a.title}</dt><dd>{digit(a.amount)} {a.unit}</dd></div>)}</dl>}
       <div><h3>会话笔记</h3><p className="long-text">{s.note||'没有添加笔记'}</p></div>

@@ -1,5 +1,5 @@
 import {groupName,liveError,providersLive,SYNC_MS,windowName} from '../src/core/liveLabels'
-import type {LiveFeed,QuotaReport} from '../src/core/live'
+import type {LiveFeed,QuotaReport,Snapshot} from '../src/core/live'
 
 type BridgeEvent={type:'resample'}|{type:'tick';device:string;force?:boolean}|{type:'result';device:string;report:QuotaReport}
 type WebView={postMessage:(payload:string)=>void;addEventListener:(type:string,cb:(event:{data:BridgeEvent})=>void)=>void}
@@ -24,6 +24,30 @@ async function api(body?:unknown,watch=false){
   }
   return res.json()
 }
+function renderWindows(id:string,snapshot:Snapshot){
+  const list=document.getElementById(id)!
+  list.replaceChildren()
+  for(const id of new Set(snapshot.windows.map(w=>w.group))){
+    const row=document.createElement('div')
+    row.className='usage'
+    if(id!=='codex'||snapshot.windows.some(w=>w.group!=='codex')){
+      const title=document.createElement('span')
+      title.textContent=groupName(id)
+      row.append(title)
+    }
+    const items=document.createElement('div')
+    const group=snapshot.windows.filter(w=>w.group===id).sort((a,b)=>(a.minutes??Infinity)-(b.minutes??Infinity))
+    for(const w of group){
+      const entry=document.createElement('span')
+      const balance=document.createElement('b')
+      balance.textContent='剩 '+(w.left===null?w.amount+' 次':w.left+'%')
+      entry.append(windowName(w),balance)
+      items.append(entry)
+    }
+    row.append(items)
+    list.append(row)
+  }
+}
 function render(feed:LiveFeed|null){
   remote=feed?.device??null
   receivedAt=feed?.receivedAt||0
@@ -32,7 +56,7 @@ function render(feed:LiveFeed|null){
   pair.hidden=connected;sync.hidden=stop.hidden=!connected
   pair.textContent=remote?'改用这台电脑':'连接这台电脑'
   text('title',connected?'已连接到我的空间':remote?'另一台电脑已连接':'准备连接')
-  text('hint',connected?'约每分钟自动读取一次。手机打开私密版即可查看。'+(receivedAt?' 最近联络 '+fmt(receivedAt):''):
+  text('hint',connected?'约每分钟自动读取一次。手机打开私密版即可查看。':
     remote?'更换来源将清除之前的自动读数，项目和会话不受影响。':'确认本机两个官方客户端已登录，再点下方按钮。请只连接自己的电脑。')
   for(const p of providersLive){
     const s=connected?feed?.[p]:null
@@ -44,8 +68,8 @@ function render(feed:LiveFeed|null){
       s?.status==='network'?'检查此电脑的网络与代理，恢复后会自动重试。':
       s?.status==='busy'||s?.status==='timeout'?'助手会自动重试。':s?.status==='config'?'请在官方客户端检查本机配置。':
       '在助手底部点「检测修复」。如果看不到按钮，请先更新助手。'
-    text(p+'-text',!s?(p==='codex'?'Codex CLI · ChatGPT 订阅':'Antigravity CLI · Google 账号'):
-      s.status==='ok'?s.windows.map(w=>groupName(w.group)+' '+windowName(w)+' 剩 '+(w.left===null?w.amount+' 次':w.left+'%')).join(' · '):
+    if(s?.status==='ok')renderWindows(p+'-text',s)
+    else text(p+'-text',!s?(p==='codex'?'Codex CLI · ChatGPT 订阅':'Antigravity CLI · Google 账号'):
       (liveError[s.status]||'需要检查')+'。'+fix)
   }
 }

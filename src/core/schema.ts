@@ -86,6 +86,13 @@ export const localZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || '
 export const round=(v:number)=>Math.round(v*1e6)/1e6
 export const digit=(n:number)=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:4}).format(n)
 export const unitText=(n:number,unit:string)=>digit(n)+(unit==='%'?'%':' '+unit)
+// Keep the same precision on the dashboard, in suggestions and on calendar rows.
+export function livePercent(n:number,precise=false){
+  const scale=precise?10000:10
+  if(n>0&&n<1/scale)return '<'+1/scale+'%'
+  if(n<100&&n>100-1/scale)return '>'+digit(100-1/scale)+'%'
+  return digit(Math.round(n*scale)/scale)+'%'
+}
 export function displayPercent(n:number){
   if(n>0 && n<1) return '<1%'
   if(n<100 && n>99) return '>99%'

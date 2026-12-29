@@ -7,25 +7,52 @@ const html=`<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QuotaFlow · Windows 同步助手</title>
 <style>
-*{box-sizing:border-box}body{font:15px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;margin:0;background:#f4f7fd;color:#142542}
-main{max-width:620px;padding:26px 26px 18px;margin:auto}header,.line,.buttons,.logo{display:flex;align-items:center;gap:10px}header{justify-content:space-between}header strong{font-size:22px;letter-spacing:-.8px}header span{color:#2970ee}header small{font-size:13px;color:#61708b}
-h1{font-size:23px;line-height:1.4;margin:28px 0 5px}p{margin:6px 0 15px;color:#566680}article{background:white;border:1px solid #dce6f6;padding:18px 19px;border-radius:16px;margin-top:14px}.line{justify-content:space-between;gap:12px}
-article b{font-size:17px}article span{font-size:13px;color:#3968ae;background:#eef4ff;padding:3px 9px;border-radius:8px}
-article p{margin-bottom:0;font-size:14px}.good{color:#158061;background:#e6f8ef}.bad{color:#99430d;background:#fff2e8}
-.buttons{margin-top:20px}button{border-radius:10px;padding:11px 18px;background:#2868ed;border:none;color:white;font:600 15px "Microsoft YaHei UI",sans-serif;cursor:pointer}
-button.secondary{background:#fff;color:#345880;border:1px solid #d0daec}button:disabled{opacity:.6;cursor:wait}
-small,footer{font-size:13px;color:#64728e}footer{margin-top:18px}a{color:#285cbd}#warning{color:#9e4815;font-size:14px}
-@media(max-width:400px){main{padding:16px}article{padding:13px}.line{flex-wrap:wrap}header small{display:none}}
+:root{
+  color-scheme:light dark;--bg:#f5f5f7;--panel:#fff;--text:#1a1b1e;--muted:#62646d;--line:#ebebed;
+  --ok:#087b54;--warn:#aa4f08;--accent:#0668d8;--on:#fff
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#101113;--panel:#1c1d20;--text:#f4f5f6;--muted:#b4b5bd;--line:#34363a;--ok:#61d7aa;--warn:#ffbe77;--accent:#80b9ff;--on:#151619}
+}
+*{box-sizing:border-box}
+body{font:15px/1.55 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;margin:0;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+main{max-width:630px;padding:24px 26px 18px;margin:auto}
+header,.line,.buttons,.logo,.usage{display:flex;align-items:center;gap:10px}
+header,.line{justify-content:space-between}
+header strong{font-size:21px;letter-spacing:-1px}
+header small,footer{font-size:13px;color:var(--muted)}
+h1{font-size:25px;letter-spacing:-.5px;line-height:1.35;margin:24px 0 5px}
+p{margin:6px 0 18px;color:var(--muted);font-size:14px}
+article{background:var(--panel);padding:17px 20px;border-radius:21px;margin-top:12px}
+.line b{font-size:17px;letter-spacing:-.2px}
+.line>span{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.line>.good{color:var(--ok)}
+.line>.bad,#warning{color:var(--warn)}
+.good:before,.bad:before{content:"";background:currentColor;border-radius:50%;width:7px;height:7px}
+article>div+div{color:var(--muted);margin-top:7px;font-size:14px}
+.usage{gap:6px 20px;flex-wrap:wrap}
+.usage+.usage{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.usage>span{width:92px}
+.usage>div{display:flex;flex:1;flex-wrap:wrap;gap:4px 22px}
+.usage b{color:var(--text);font-size:15px;font-weight:600;white-space:nowrap;margin-left:6px}
+.buttons{margin-top:20px}
+button{border-radius:30px;min-height:43px;padding:9px 21px;background:var(--text);border:none;color:var(--on);font:inherit;font-weight:550;cursor:pointer}
+button.secondary{background:var(--panel);color:var(--text)}
+button:disabled{opacity:.64;cursor:wait}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#warning:empty{display:none}
+footer{margin-top:17px}
+@media(max-width:480px){main{padding:17px}article{padding:16px}.line{flex-wrap:wrap}header small{display:none}.usage>span{width:100%}}
 </style></head><body>
 <main>
-  <header><div class="logo"><img src="/icons/quota.svg" width="34" height="34" alt=""><strong>Quota<span>Flow</span></strong></div><small>Windows 同步助手</small></header>
+  <header><div class="logo"><img src="/icons/quota.svg" width="31" height="31" alt=""><strong>QuotaFlow</strong></div><small>Windows 同步助手</small></header>
   <h1 id="title">正在检查连接…</h1>
   <p id="hint">请在 Windows 同步助手中打开此页面，使用和手机相同的 ChatGPT 账号。</p>
-  <article><div class="line"><b>Codex</b><span id="codex-badge">等待连接</span></div><p id="codex-text">通过本机 Codex CLI 查询 5 小时和每周额度。</p></article>
-  <article><div class="line"><b>Google AI · Antigravity</b><span id="gemini-badge">等待连接</span></div><p id="gemini-text">通过本机 agy CLI 分别查询各模型组的额度。</p></article>
+  <article><div class="line"><b>Codex</b><span id="codex-badge">等待连接</span></div><div id="codex-text">通过本机 Codex CLI 查询订阅额度。</div></article>
+  <article><div class="line"><b>Google AI · Antigravity</b><span id="gemini-badge">等待连接</span></div><div id="gemini-text">通过本机 Antigravity CLI 查询各模型组额度。</div></article>
   <div class="buttons"><button id="pair" hidden>连接这台电脑</button><button id="sync" hidden>立即同步</button><button id="stop" class="secondary" hidden>断开连接</button></div>
   <p id="warning" role="status"></p>
-  <footer>只发送额度、重置时间和同步状态。登录信息由官方客户端保管。关闭窗口后助手会留在系统托盘，退出助手或电脑休眠后停止更新。</footer>
+  <footer>只发送额度、重置时间和同步状态。登录信息由官方客户端保管。关闭窗口后助手留在托盘，退出助手或电脑休眠后暂停更新。</footer>
 </main><script src="/desktop.js"></script></body></html>`
 
 export function desktopResponse(path:string,head=false){

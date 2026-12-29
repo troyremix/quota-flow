@@ -5,13 +5,13 @@ import {countdown,dateStamp,shortDate,startOfDay} from '../core/quota'
 import {backupFile,download,privateSync,readBackup} from '../core/storage'
 import {resetCalendar,type ResetEvent} from '../core/calendar'
 import {sampleData} from '../core/demo'
-import {displayPercent,digit,type Ledger} from '../core/schema'
+import {displayPercent,digit,livePercent,type Ledger} from '../core/schema'
 import {providerName,groupName,slotKey,windowName} from '../core/live'
 import {Confirm,Empty,ErrorLine,Logo,Sheet} from './kit'
 
 function Line({icon:Icon,title,detail,click,selected,danger}:{icon:LucideIcon;title:string;detail?:string;click:()=>void;selected?:boolean;danger?:boolean}){
   return <button className={'setting-line'+(danger?' danger':'')} onClick={click}>
-    <span className="setting-icon"><Icon size={20}/></span><span><strong>{title}</strong>{detail&&<small>{detail}</small>}</span>{selected?<Check size={19} color="#286df0"/>:<ChevronRight size={18}/>}
+    <span className="setting-icon"><Icon size={20}/></span><span><strong>{title}</strong>{detail&&<small>{detail}</small>}</span>{selected?<Check size={19} className="selected"/>:<ChevronRight size={18}/>}
   </button>
 }
 
@@ -98,7 +98,7 @@ function Resets({alerts}:{alerts:boolean}){
         {windows.map(w=><div key={w.id} className="reset-line">
           <button className="setting-line" onClick={()=>open({type:'detail',id:w.sub.id})}>
             <Logo provider={w.sub.provider} size={39}/>
-            <span><strong>{w.sub.name} · {w.name}</strong><small>剩余 {w.remaining===null?digit(w.amount!)+' 次':displayPercent(w.remaining)}{w.next!==null?' · '+shortDate(w.next,now)+' 重置':''}</small></span>
+            <span><strong>{w.sub.name} · {w.name}</strong><small>剩余 {w.remaining===null?digit(w.amount!)+' 次':links.has(w.sub.id)?livePercent(w.remaining):displayPercent(w.remaining)}{w.next!==null?' · '+shortDate(w.next,now)+' 重置':''}</small></span>
             <b className={w.remaining!==null&&w.remaining<=15?'red':''}>{w.next?countdown(w.next,now,true):links.has(w.sub.id)?'未知':'手动'}</b>
           </button>
           {!alerts&&w.next&&<button className="icon-btn" title="添加到日历" aria-label={'导出 '+w.sub.name+' 重置日历'} onClick={()=>calendarFile([{name:w.sub.name+' '+w.name,at:w.next!,id:w.id}])}><CalendarPlus size={19}/></button>}
@@ -139,7 +139,7 @@ export function Auxiliary({type}:{type:Modal['type']}){
       {links.size>0&&<p>自动同步只按首页主模型组计算。过期、查询失败、平台限制使用或只有次数的读数不参与平均值。</p>}
       <p>同一订阅同时有多项限制时，取剩余比例最低的一项。例如，5 小时还剩 60%，每周还剩 20%，则按 20% 计算。</p>
       <p>列表中的倒计时对应最早重置的一项。所有周期的详细用量和重置时间可在订阅详情里查看。</p>
-      {stats.active.map(v=><div key={v.sub.id} className="form-between"><span>{v.sub.name} · {v.primary.q.title}</span><strong>{displayPercent(v.remaining)}</strong></div>)}
+      {stats.active.map(v=><div key={v.sub.id} className="form-between"><span>{v.sub.name} · {v.primary.q.title}</span><strong>{links.has(v.sub.id)?livePercent(v.remaining):displayPercent(v.remaining)}</strong></div>)}
     </Guide>
     case 'usageHelp':return <Guide title="额度的数据来源">
       <h3>自动同步</h3><p>Windows 助手通过官方工具查询 Codex 和 Google AI（Antigravity）的实际额度，每个模型组单独显示。</p>

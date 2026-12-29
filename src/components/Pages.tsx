@@ -2,8 +2,8 @@ import {useState} from 'react'
 import {DateTime} from 'luxon'
 import {CheckCircle2, FolderKanban, MessageSquareText, MoreHorizontal, Pencil, List, Clock3} from 'lucide-react'
 import { useApp } from '../context'
-import {displayPercent, digit} from '../core/schema'
-import {shortDate} from '../core/quota'
+import {displayPercent} from '../core/schema'
+import {shortDate,timeSpent} from '../core/quota'
 import {Bar, Empty, Menu, ProjectMark, SearchField, Select} from './kit'
 import {QuotaTable,SessionList} from './Lists'
 import {LiveCards} from './Live'
@@ -61,7 +61,7 @@ export function Projects(){
           <div className="tile-progress"><span>{p.progress===100?<><CheckCircle2 size={16}/>已完成</>:'项目进度'}</span><strong>{p.progress}%</strong></div>
           <Bar label={p.name+'的进度'} value={p.progress}/>
           <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次</span>
-            <span><Clock3 size={16}/>{minutes>=60?digit(Math.round(minutes/6)/10)+' 小时':minutes+' 分钟'}</span>
+            <span><Clock3 size={16}/>{timeSpent(minutes)}</span>
             <small>{shortDate(Math.max(p.updatedAt,sessions[0]?.at||0),now)}</small>
           </div>
         </button>
@@ -111,7 +111,7 @@ export function Sessions(){
       </div>
     </div>
     <section className="card session-card">
-      <div className="card-title"><h2>{list.length} 次会话 <small>共 {label>=60?Math.floor(label/60)+' 小时 ':''}{label%60} 分钟</small></h2>
+      <div className="card-title"><h2>{list.length} 次会话 <small>共 {timeSpent(label)}</small></h2>
         {filtered&&<button className="text-btn" onClick={clear}>清除筛选</button>}</div>
       {list.length?<SessionList sessions={list.slice(0,limit)}/>:<Empty title={filtered?'未找到符合条件的会话':'还没有会话'} icon={MessageSquareText}
         action={!filtered?()=>open({type:stats.plans.length?'session':'subscription'}):undefined} label={stats.plans.length?'记录会话':'添加订阅'}/>}

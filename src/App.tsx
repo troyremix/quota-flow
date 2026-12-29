@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
-import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FileUp, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
+import {Bell, Check, ChevronDown, CreditCard, FileUp, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, UserRound, WifiOff} from 'lucide-react'
 import {AppContext, type Controller, type Modal, type Page, type Route, useApp} from './context'
 import {dayName, reconcile} from './core/quota'
 import {dashboardStats,projectFeed,withoutReadings} from './core/projection'
@@ -11,7 +11,6 @@ import {privateSync, SizeLimitError, readBook, selectSpace, storeDoc, syncDoc, t
 import {Home} from './components/Home'
 import {Subscriptions, Projects, Sessions} from './components/Pages'
 import {Modals} from './components/Modals'
-import avatar from './art/avatar.svg'
 
 const pages=[
   {id:'home',title:'额度总览',nav:'总览',icon:LayoutGrid},
@@ -36,7 +35,7 @@ function Navigation(){
   return <>
     <header className="topbar"><div className="frame topbar-in">
       <button className="brand" aria-label="QuotaFlow 首页" onClick={()=>go('home')}>
-        <img alt="" src="./icons/quota.svg"/><span>Quota<span>Flow</span></span>
+        <img alt="" src="./icons/quota.svg"/><span>QuotaFlow</span>
       </button>
       <nav className="desktop-nav" aria-label="主导航">{nav}</nav>
       <div className="head-tools">
@@ -44,9 +43,8 @@ function Navigation(){
           <Bell size={21}/>{stats.warning.length>0&&<i/>}
         </button>
         <button className="icon-btn settings" title="设置" aria-label="设置" onClick={()=>open({type:'settings'})}><Settings size={21}/></button>
-        <span className="sep"/>
-        <button className="profile" aria-label={space==='demo'?'示例空间':'我的空间'} onClick={()=>open({type:'workspaces'})} title="切换空间">
-          <span className="avatar"><img src={avatar} alt=""/>{alert&&<i/>}</span>
+        <button className={'profile '+space} aria-label={space==='demo'?'示例空间':'我的空间'} onClick={()=>open({type:'workspaces'})} title="切换空间">
+          <span className="avatar"><UserRound size={18}/>{alert&&<i/>}</span>
           <span>{space==='demo'?'示例空间':'我的空间'}</span><ChevronDown size={15}/>
         </button>
       </div>
@@ -68,12 +66,14 @@ function Header(){
     else open({type:'session',projectId:route.projectId,subId:route.subId})
   }
   const action=page==='projects'?'新建项目':page==='subscriptions'||!stats.plans.length?'添加订阅':'记录会话'
+  const showSync=privateSync&&((page==='home'&&!firstRun)||page==='subscriptions')
+  const linked=showSync&&!!links.size
   return <>
     {space==='personal'&&(status==='conflict'||status==='offline'||status==='large')&&<button className="sync-banner" onClick={()=>open({type:'sync'})}><WifiOff size={16}/>
       {status==='large'?'数据超过同步上限，点此备份本机记录':status==='conflict'?'其他设备也有修改，点此选择要保留的版本':'当前修改已保存在本机，点此检查同步'}</button>}
     <div className="page-heading">
       <div className="page-label"><h1>{pages.find(p=>p.id===page)?.title}</h1>
-        {page==='home'&&<span className="date"><CalendarDays size={16}/>{dayName(now)}</span>}
+        {linked?<LiveStrip/>:page==='home'&&<span className="date">{dayName(now)}</span>}
       </div>
       <div className="heading-actions">
         {page==='sessions'&&stats.plans.length+stats.views.length>0&&<button className="btn secondary update" aria-label="导入会话" onClick={()=>open({type:'historyImport'})}><FileUp size={17}/>导入</button>}
@@ -83,7 +83,7 @@ function Header(){
         <button className={(page==='home'&&firstRun?'btn secondary':'btn primary')+(page==='home'&&!firstRun?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
       </div>
     </div>
-    {privateSync&&((page==='home'&&!firstRun)||page==='subscriptions')&&<LiveStrip/>}
+    {showSync&&!linked&&<LiveStrip/>}
   </>
 }
 

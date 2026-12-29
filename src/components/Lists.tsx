@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {CalendarClock, CreditCard, FolderKanban, MessageSquareText, Pencil, Plus, RefreshCw} from 'lucide-react'
 import {catalog} from '../core/catalog'
-import {countdown, HOUR, shortDate, type View} from '../core/quota'
+import {countdown, HOUR, shortDate, timeSpent, type View} from '../core/quota'
 import {displayPercent,digit, type Project,type Session} from '../core/schema'
 import {useApp} from '../context'
 import {Bar,Empty,Logo,Menu,ProjectMark} from './kit'
@@ -106,7 +106,7 @@ export function SessionList({sessions,compact=false}:{sessions:Session[];compact
         <Logo provider={sub?.provider||s.provider} size={compact?36:42}/>
         <span className="session-title"><strong>{s.title}</strong><small>{sub?.name||s.subName}{assigned?' · '+assigned:''}</small></span>
         {!compact&&<span className="session-values">{s.amounts.filter(v=>v.amount>0).map(a=>digit(a.amount)+a.unit).join(' / ')}</span>}
-        <span className="session-time">{date}{!compact&&<small>{s.minutes?s.minutes+' 分钟':'未记时长'}</small>}</span>
+        <span className="session-time">{date}{!compact&&<small>{s.minutes?timeSpent(s.minutes):'未记时长'}</small>}</span>
       </button>
     })}
   </div>:<Empty compact icon={MessageSquareText} title="暂无会话记录"/>

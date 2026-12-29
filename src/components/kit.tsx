@@ -33,8 +33,9 @@ export function ProjectMark({item,size=40}:{item:Pick<Project,'icon'|'color'>;si
 }
 
 export function Bar({color,value,label}:{color?:string;value:number;label:string}){
-  return <span className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-    <span style={{width:Math.min(100,Math.max(0,value))+'%',background:color}}/>
+  const pct=Math.min(100,Math.max(0,value))
+  return <span className="bar" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <span style={{width:pct+'%',background:color}}/>
   </span>
 }
 
@@ -106,6 +107,7 @@ export function Sheet({title,children,foot,subtitle,back,wide=false,onCancel}:{
     const el=ref.current!
     const focused=document.activeElement as HTMLElement|null
     el.showModal()
+    el.querySelector<HTMLElement>('.sheet-head h2')?.focus({preventScroll:true})
     el.scrollTop=0
     return ()=>{el.close();focused?.focus({preventScroll:true})}
   },[])
@@ -115,7 +117,7 @@ export function Sheet({title,children,foot,subtitle,back,wide=false,onCancel}:{
     <div className="sheet-inner">
       <div className="sheet-head">
         {back&&<button className="icon-btn back" type="button" onClick={app.back} aria-label="返回"><ChevronLeft size={22}/></button>}
-        <div><h2 id={id}>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>
+        <div><h2 id={id} tabIndex={-1}>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>
         <button className="icon-btn close" type="button" aria-label="关闭" onClick={dismiss}><X size={20}/></button>
       </div>
       <div className="sheet-body">{children}</div>

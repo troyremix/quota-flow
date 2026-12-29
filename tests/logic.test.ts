@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DateTime } from 'luxon'
-import { activity, actual, analyze, HOUR, makeQuota, pace, getView, overview, reconcile, resetsSince, resetWindow, rollover } from '../src/core/quota'
-import { dataSchema, emptyLedger, type Session, uid } from '../src/core/schema'
+import { activity, actual, analyze, HOUR, makeQuota, pace, getView, overview, reconcile, resetsSince, resetWindow, rollover, timeSpent } from '../src/core/quota'
+import { dataSchema, emptyLedger, livePercent, type Session, uid } from '../src/core/schema'
 import { amountsFor, draftOf, saveSession, saveSubscription } from '../src/core/edit'
 import { sampleData } from '../src/core/demo'
 import { preset } from '../src/core/catalog'
@@ -183,4 +183,22 @@ test('past session amounts keep their original units when a subscription changes
   assert.equal(amountsFor(plan,{[q.id]:5},session).length,1)
   assert.deepEqual(amountsFor(s,{[q.id]:0},session),[])
   assert.deepEqual(amountsFor({...plan,quotas:[makeQuota('week',now)]},{},session),session.amounts)
+})
+
+test('live percentages preserve decimal values and never round an almost-empty or almost-full reading to the endpoint',()=>{
+  assert.equal(livePercent(68.5),'68.5%')
+  assert.equal(livePercent(31.4756,true),'31.4756%')
+  assert.equal(livePercent(0.02),'<0.1%')
+  assert.equal(livePercent(99.99),'>99.9%')
+  assert.equal(livePercent(99.99999,true),'>99.9999%')
+  assert.equal(livePercent(0.00001,true),'<0.0001%')
+  assert.equal(livePercent(0),'0%')
+  assert.equal(livePercent(100),'100%')
+})
+
+test('project and session durations use hours and minutes without rounding cumulative work',()=>{
+  assert.equal(timeSpent(0),'0 分钟')
+  assert.equal(timeSpent(18),'18 分钟')
+  assert.equal(timeSpent(60),'1 小时')
+  assert.equal(timeSpent(1731),'28 小时 51 分钟')
 })

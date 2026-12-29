@@ -1,7 +1,7 @@
-import {useState} from 'react'
+import {useId,useState} from 'react'
 import {ArrowUpRight,Check,ChevronRight,CircleAlert,Clock3,Copy,Download,Monitor,MonitorCheck,RefreshCw,ShieldCheck,Unplug} from 'lucide-react'
 import {useApp} from '../context'
-import {currencies,digit,round,type PlanInfo} from '../core/schema'
+import {currencies,digit,livePercent,round,type PlanInfo} from '../core/schema'
 import {countdown,dateStamp,elapsed,getView,pace,shortDate} from '../core/quota'
 import {groupName,isExpired,isRecent,isResetEstimate,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
 import {privateSync} from '../core/storage'
@@ -13,13 +13,7 @@ const download='https://github.com/troyremix/quota-flow/releases/latest/download
 const setupDownload='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe'
 const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started?tab=cli#setup'}
 const label=(p:LiveProvider)=>p==='codex'?'Codex CLI':'Antigravity CLI'
-function percent(n:number,precise=false){
-  if(precise||n===0||n===100)return digit(n)+'%'
-  if(n<0.1)return '<0.1%'
-  if(n>99.9)return '>99.9%'
-  return digit(Math.round(n*10)/10)+'%'
-}
-const amount=(w:LiveWindow,precise:boolean)=>w.left!==null?percent(w.left,precise):w.amount!==null?digit(w.amount)+' 次':'—'
+const amount=(w:LiveWindow,precise:boolean)=>w.left!==null?livePercent(w.left,precise):w.amount!==null?digit(w.amount)+' 次':'—'
 
 export function RefreshButton({full=false}:{full?:boolean}){
   const {live}=useApp()
@@ -53,7 +47,7 @@ export function LiveStrip(){
     <MonitorCheck size={22}/><span><strong>查看我的实际额度</strong><small>已连接 Windows，此处为示例数据</small></span><ChevronRight size={17}/>
   </button>
   return <button className="feed-strip" onClick={()=>open({type:'live'})} aria-label="自动同步设置">
-    <FeedStatus/><span>同步设置<ChevronRight size={16}/></span>
+    <FeedStatus/><ChevronRight size={14}/>
   </button>
 }
 
@@ -73,37 +67,40 @@ function Lane({w,provider,at,valid,detail=false}:{w:LiveWindow;provider:LiveProv
   const {now}=useApp()
   const expired=isExpired(w,now)
   const urgent=valid&&w.left!==null&&w.left<=15
-  const color=!valid?'#98a6bd':urgent?'#de7044':provider==='codex'?'#3478ff':'#7b66ec'
+  const color=!valid?'var(--muted)':urgent?'var(--danger)':provider==='codex'?'var(--codex)':'var(--gemini)'
   const estimated=isResetEstimate(w,at)
   const reset=w.next===null?'未提供重置时间':expired?'等待新读数':
     estimated?'预计 '+shortDate(w.next,now):shortDate(w.next,now)+' 重置'
   return <span className={'live-lane'+(valid?'':' previous')}>
-    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {percent(round(100-w.left),detail)}</small>}</span>
-    <span className="lane-number">{valid?'剩余':'上次剩余'} <strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
+    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {livePercent(round(100-w.left),detail)}</small>}</span>
+    <span className="lane-number"><span>{valid?'剩余':'上次剩余'} </span><strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
     {w.left!==null?<Bar value={w.left} color={color} label={windowName(w)+' 剩余'}/>:<small>平台仅提供次数</small>}
-    <span className="lane-reset"><Clock3 size={13}/>{reset}</span>
+    <span className="lane-reset"><Clock3 size={13}/><span>{reset}</span></span>
     {detail&&w.left!==null&&w.amount!==null&&<small>另有剩余计数 {digit(w.amount)}</small>}
   </span>
 }
 
 export function LiveCards({links}:{links:LiveLink[]}){
   const {live,open,now}=useApp()
+  const id=useId()
   if(!links.length)return null
   return <section className="live-cards" aria-label="自动同步的订阅">
     {links.map(link=>{
-      const {sub,main,provider,snapshot,groups}=link
+      const {sub,main,provider,snapshot}=link
       const valid=!!main?.valid
       const display=stateOf(link,now,live.status==='ready')
       return <button className={'live-card card live-'+provider} key={provider} onClick={()=>open({type:'detail',id:sub.id})}
-        aria-label={sub.name+' 自动额度详情'}>
+        aria-label={sub.name+' 自动额度详情'} aria-describedby={id+provider}>
         <span className="live-card-head">
           <Logo provider={provider} size={40}/>
-          <span><strong>{sub.name}</strong><small>{provider==='gemini'?'Antigravity':sub.plan||'ChatGPT'}{main&&main.id!==provider?' · '+groupName(main.id):groups.length>1?' · '+groups.length+' 组额度':''}</small></span>
-          <span className={'live-tag'+(valid&&main?.available?' ok':'')}>{display}</span><ChevronRight size={17}/>
+          <span><strong>{sub.name}</strong><small>{sub.plan||(provider==='gemini'?'Antigravity':'ChatGPT')}{main&&main.id!==provider?' · '+groupName(main.id):''}</small>
+            {display!=='自动同步'&&<span className="live-tag">{display}</span>}
+          </span>
+          <ChevronRight size={17}/>
         </span>
-        {main?<span className="live-lanes">
+        {main?<span id={id+provider} className="live-lanes">
           {main.windows.map(w=><Lane key={slotKey(w)} w={w} at={snapshot?.at??0} valid={valid} provider={provider}/>)}
-        </span>:<span className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
+        </span>:<span id={id+provider} className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
         {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。暂不计入建议。</span>:null}
       </button>
     })}
@@ -117,7 +114,7 @@ export function LiveDetail({link}:{link:LiveLink}){
   const status=stateOf(link,now,live.status==='ready')
   const ordered=main?[main,...groups.filter(g=>g!==main)]:[]
   const events=live.feed?.events.filter(e=>e.provider===provider).slice(0,8)??[]
-  return <Sheet title={sub.name} subtitle={(provider==='gemini'?'Google AI · Antigravity':'Codex')+' · 自动读取'}
+  return <Sheet title={sub.name} subtitle={(provider==='gemini'?'Antigravity':'ChatGPT')+' · 自动读取'}
     foot={<div className="btn-row"><button className="btn secondary" onClick={()=>open({type:'session',subId:sub.id})}>记录会话</button><RefreshButton full/></div>}>
     <div className="form-grid">
       <div className="form-between"><div><strong>{status}</strong><div className="hint">{s?.at?'上次成功 '+dateStamp(s.at):'暂无成功读数'}</div></div>
@@ -238,12 +235,13 @@ export function Welcome(){
   const connect=()=>open({type:'live'})
   return <div className="first-run">
     <section className="welcome-hero">
-      <h2>随时查看 AI 额度</h2>
-      <p>在 Windows 连接一次，<br/>以后打开手机就能查看。</p>
+      <div className="welcome-mark" aria-hidden><Logo provider="codex" size={54}/><Logo provider="gemini" size={54}/></div>
+      <h2>两份订阅，一眼看清。</h2>
+      <p>连接 Windows 后，手机上就能查看最新的剩余额度和重置时间。</p>
       <button className="btn primary setup-invite" onClick={connect}><Monitor size={18}/>连接 Windows</button>
     </section>
     <section className="card welcome-services">
-      <div className="card-title"><h2>可自动同步</h2><span className="counter">2</span></div>
+      <div className="card-title"><h2>支持自动同步</h2></div>
       {providersLive.map(p=><button key={p} onClick={connect} className="feed-line">
         <Logo provider={p} size={42}/><span><strong>{providerName(p)}</strong>
           <small>{p==='codex'?'ChatGPT 订阅 · Codex CLI':'Antigravity · Gemini 等模型组'}</small></span>

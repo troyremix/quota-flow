@@ -11,6 +11,10 @@ export const dateValue=(input:string)=>DateTime.fromISO(input).toMillis()
 export const startOfDay=(now:number)=>DateTime.fromMillis(now).startOf('day').toMillis()
 export const dateStamp=(n:number)=>DateTime.fromMillis(n).toFormat('MM/dd HH:mm')
 export const dayName=(n:number)=>DateTime.fromMillis(n).setLocale('zh-CN').toFormat('M月d日 cccc')
+export function timeSpent(minutes:number){
+  if(minutes<60)return minutes+' 分钟'
+  return Math.floor(minutes/60)+' 小时'+(minutes%60?' '+minutes%60+' 分钟':'')
+}
 export function shortDate(n:number,now:number){
   const t=DateTime.fromMillis(n)
   const d=t.startOf('day').diff(DateTime.fromMillis(now).startOf('day'),'days').days
@@ -21,7 +25,7 @@ export function countdown(n:number|null,now:number,compact=false){
   const mins=Math.ceil((n-now)/60000)
   if(mins<=0) return '即将重置'
   const d=Math.floor(mins/1440),h=Math.floor(mins/60)%24,m=mins%60
-  if(compact) return d ? d+'天'+(h?h+'时':'') : h ? h+'时'+(m?m+'分':'') : m+'分钟'
+  if(compact) return d ? d+'天'+(h?h+'小时':'') : h ? h+'小时'+(m?m+'分':'') : m+'分钟'
   return d ? d+' 天'+(h?' '+h+' 小时':'') : h ? h+' 小时'+(m?' '+m+' 分':'') : m+' 分钟'
 }
 export function elapsed(n:number,now:number){

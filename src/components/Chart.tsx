@@ -40,13 +40,13 @@ export function ActivityCard(){
       <svg viewBox="0 0 320 82" className="curve" preserveAspectRatio="none" aria-hidden>
         <defs>
           <linearGradient x1="0%" y1="0%" x2="0%" y2="100%" id="area">
-            <stop offset="0%" stopColor="#5492ff" stopOpacity=".32"/>
-            <stop offset="100%" stopColor="#6d9fff" stopOpacity=".015"/>
+            <stop offset="0%" stopColor="var(--blue)" stopOpacity=".16"/>
+            <stop offset="100%" stopColor="var(--blue)" stopOpacity=".005"/>
           </linearGradient>
         </defs>
-        {[12,45,78].map(i=><line key={i} x1="0" y1={i} x2="320" y2={i} stroke="#dee5f1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>)}
+        {[12,45,78].map(i=><line key={i} x1="0" y1={i} x2="320" y2={i} stroke="var(--line)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>)}
         <path d={path+' L320 82 H0 Z'} fill="url(#area)"/>
-        <path d={path} stroke="#397afa" fill="none" strokeWidth="2.7" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+        <path d={path} stroke="var(--blue)" fill="none" strokeWidth="2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
       </svg>
       <span className="plot-point" style={{left:active*100/(days-1)+'%',top:xs[active].y*100/82+'%'}}/>
       {focus!==null&&<div className="chart-tip" style={{left:Math.min(84,Math.max(16,active*100/(days-1)))+'%',bottom:Math.max(18,106-xs[active].y*100/82)+'%'}}>{points[active].label} · {points[active].count} 次</div>}

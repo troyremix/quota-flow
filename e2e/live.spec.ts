@@ -349,3 +349,90 @@ test('weekly-only Codex and full Gemini show correct labels and only confirmed c
   await expect(dialog(page)).toContainText('Codex')
   await expect(dialog(page)).not.toContainText('Google AI')
 })
+
+test('reset dates group adjacent readings cleanly across days and preserve aligned provider panels',async({page},info)=>{
+  const s=await service()
+  // The same two services have a different number of windows. The three
+  // deadlines are spread over two local calendar days.
+  s.state.now=Date.parse('2026-06-15T01:00:00Z')
+  const data=readings(s.state.now)
+  data.codex.windows=[{...data.codex.windows[1],id:'primary',left:64,next:s.state.now+6*86400000}]
+  data.gemini.windows[1].next=s.state.now+6*86400000+3600000
+  data.gemini.windows[2].next=null
+  await s.pair()
+  await s.push(data)
+  await s.attach(page)
+  if(info.project.name==='iphone')await page.setViewportSize({width:393,height:852})
+  await page.goto('./')
+  await expect(page.locator('.schedule-day')).toHaveCount(2)
+  await expect(page.locator('.schedule-day').last().getByRole('button')).toHaveCount(2)
+  await expect(page.locator('.timeline time')).toHaveText(['11:20','09:00','10:00'])
+  await expect(page.locator('.timeline .schedule-date')).toHaveText(['今天','6/21'])
+  await expect(page.locator('.hero-number')).toHaveText('66%')
+  await expect(button(page,'平均剩余额度的计算方式')).toHaveAccessibleDescription('66%')
+  await expect(button(page,'Google AI 自动额度详情')).toHaveAccessibleDescription(/剩余\s*68\.5%/)
+  await expect(page.locator('.advice-body')).toContainText('68.5%')
+  await expect(page.locator('.live-gemini .bar').first()).toHaveAttribute('aria-valuenow','68.5')
+  await fit(page)
+  await capture(page,info.project.name+'-overview')
+  const measure=()=>page.evaluate(()=>{
+    const boxes=(selector:string)=>[...document.querySelectorAll(selector)].map(el=>el.getBoundingClientRect())
+    const clocks=boxes('.timeline time')
+    const [a,b]=boxes('.overview .live-lanes')
+    const cards=boxes('.overview .live-card')
+    const dock=boxes('.bottom-nav')[0]
+    return {
+      align:Math.max(...clocks.map(c=>c.left))-Math.min(...clocks.map(c=>c.left)),
+      width:Math.abs(a.width-b.width),
+      clear:clocks.every((box,i)=>i===0||box.top>clocks[i-1].bottom),
+      visible:!dock.height||cards.every(c=>c.bottom<=dock.top),
+    }
+  })
+  const dimensions=await measure()
+  expect(dimensions.align).toBeLessThanOrEqual(1)
+  expect(dimensions.width).toBeLessThanOrEqual(1)
+  expect(dimensions.clear).toBe(true)
+  expect(dimensions.visible).toBe(true)
+  if(info.project.name==='iphone'){
+    // WebKit's headless viewport has no hardware cutout or home indicator.
+    for(const [width,height,top,bottom] of [[393,852,59,34],[375,812,44,34],[390,664,0,34],[320,568,20,0]]){
+      await page.setViewportSize({width,height})
+      const safe=await page.addStyleTag({content:':root{--safe-top:'+top+'px;--safe-bottom:'+bottom+'px}'})
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+      await fit(page)
+      expect((await measure()).visible,'home indicator at '+width+'x'+height).toBe(true)
+      await safe.evaluate(el=>{el.parentNode?.removeChild(el)})
+    }
+    await page.setViewportSize({width:393,height:852})
+  }
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
+  await expect(page.locator('.summary')).toHaveCSS('background-color','rgb(28, 29, 32)')
+  await fit(page)
+  await capture(page,info.project.name+'-dark')
+  await page.locator('.timeline button').last().click()
+  await expect(dialog(page)).toContainText('Google AI')
+  await fit(page)
+  await button(page,'关闭').click()
+  await page.locator('.reset-preview .view-all').click()
+  await expect(dialog(page).locator('.reset-line')).toHaveCount(3)
+  await fit(page)
+  await expect(dialog(page).locator('.reset-line').first()).toContainText('剩余 68.5%')
+  await capture(page,info.project.name+'-dark-calendar')
+  if(info.project.name!=='chromium'){
+    await button(page,'关闭').click()
+    const sizes=info.project.name==='iphone'?[{width:667,height:375},{width:844,height:390}]:[{width:1080,height:810}]
+    for(const size of sizes){
+      await page.setViewportSize(size)
+      if(size.width===844)await page.addStyleTag({content:':root{--safe-left:47px;--safe-right:47px;--safe-bottom:21px}'})
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+      await fit(page)
+      expect((await measure()).visible).toBe(true)
+      await expect(page.locator('.live-codex')).toBeInViewport({ratio:0.99})
+      await expect(page.locator('.live-gemini')).toBeInViewport({ratio:0.99})
+      await capture(page,info.project.name+'-landscape'+(size.width===667?'-small':''))
+    }
+    await button(page,'Codex 自动额度详情').click()
+    await expect(dialog(page)).toContainText('每周')
+    await fit(page)
+  }
+})
