@@ -6,6 +6,7 @@ import {gzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import type {Database} from '../worker/api'
 import {githubAPI} from '../worker/github'
+import {branchFeed,readPublicActivity} from '../worker/github-feed'
 import {githubRegistration,type GitEnv} from '../worker/github-app'
 import {workCounts,boardProgress,taskList,readRepositories} from '../worker/github-client'
 import {gitResponse,projectGithub,measurement,tallyPercent,withoutGithub,setGitChoice,type GitResponse} from '../src/core/github'
@@ -226,6 +227,7 @@ test('rate limits keep the last successful catalog with its original timestamp, 
   const at=Date.now()
   const until=Math.ceil(at/1000)+7200
   simulated(t,url=>{
+    if(url.host!=='api.github.com')return new Response(null,{status:404})
     calls++
     return limit?new Response(null,{status:403,headers:{'X-RateLimit-Remaining':'0','X-RateLimit-Reset':String(until)}}):repoReply(url)
   })
@@ -235,7 +237,8 @@ test('rate limits keep the last successful catalog with its original timestamp, 
   const limited=await response(await githubAPI(request('refresh'),env,at+300001))
   assert.equal(limited.warning,'rate')
   assert.equal(limited.retryAt,until*1000)
-  assert.deepEqual(limited.catalog,ready.catalog)
+  assert.deepEqual(limited.catalog?.projects,ready.catalog.projects)
+  assert.equal(limited.catalog?.at,ready.catalog.at)
   const count=calls
   await response(await githubAPI(request('refresh'),env,at+400001))
   assert.equal(calls,count)
@@ -282,7 +285,7 @@ test('first public cache import checks the account, freshness and visibility and
   assert.equal(ready.retryAt,until)
   assert.equal(ready.warning,'rate')
   delete env.QF_GH_INITIAL
-  const retained=await response(await githubAPI(request('refresh'),env,at+600000))
+  const retained=await response(await githubAPI(request('refresh'),env,at+3000))
   assert.deepEqual(retained.catalog,catalog)
   assert.equal(calls,3)
 })
@@ -350,4 +353,74 @@ test('a first installation with a temporarily unavailable API keeps the shared c
   assert.deepEqual(r.catalog,ready.catalog)
   assert.equal(r.installUrl,'https://github.com/apps/pending-app/installations/new')
   assert.equal(sql.prepare("SELECT count(*) AS n FROM github_catalogs WHERE scope='gh:12:public'").get()?.n,1)
+})
+
+const testAtom=(keys:string[],when:number)=>'<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:/dev/demo/commits/'+keys[0]+'</id>'+
+  keys.map(sha=>'<entry><id>tag:github.com,2008:Grit::Commit/'+sha+'</id><updated>'+new Date(when).toISOString()+'</updated><content type="html">ignored</content></entry>').join('')+'</feed>'
+
+test('public commit feeds update activity during REST backoff without guessing an all-time count or altering task timestamps',async t=>{
+  const {env,sql}=setup()
+  const at=Date.now(),first='a'.repeat(40),latest='c'.repeat(40),until=at+3600000
+  const keys=[latest,'b'.repeat(40),first]
+  const xml=testAtom(keys,at+50000)
+  let feedCalls=0,apiCalls=0
+  simulated(t,(url,opts)=>{
+    if(url.host==='github.com'){
+      assert.equal(url.pathname,'/dev/demo/commits/HEAD.atom')
+      assert.equal(opts.credentials,'omit')
+      assert.equal(new Headers(opts.headers).has('Authorization'),false)
+      assert.equal(opts.redirect,'error')
+      feedCalls++
+      return new Response(xml,{headers:{'Content-Type':'application/atom+xml; charset=utf-8'}})
+    }
+    apiCalls++
+    return repoReply(url)
+  })
+  const original=(await response(await githubAPI(request(),env,at))).catalog!
+  const item=original.projects[0]
+  assert.deepEqual(branchFeed(xml,'dev',item),{sha:latest,commitAt:at+50000,after:2})
+  assert.equal(branchFeed(xml,'other',item),null)
+  assert.equal(branchFeed(xml,'dev',{...item,private:true}),null)
+  assert.equal(branchFeed('<!DOCTYPE feed>'+xml,'dev',item),null)
+  assert.equal(branchFeed(testAtom([latest],at+50000),'dev',item)?.after,null)
+  assert.equal(branchFeed(xml.replace(latest,'invalid'),'dev',item),null)
+  sql.prepare('UPDATE github_catalogs SET retry_at=?').run(until)
+  const catalog=(await response(await githubAPI(request(),env,at+600000))).catalog!
+  assert.equal(catalog.feed?.read,1)
+  assert.equal(catalog.at,original.at)
+  assert.equal(catalog.projects[0].recent?.after,2)
+  assert.equal(catalog.projects[0].recent?.sha,latest)
+  assert.equal(catalog.projects[0].details?.commits,18)
+  assert.equal(catalog.projects[0].details?.sha,first)
+  assert.equal(measurement(catalog.projects[0]).automatic,50)
+  assert.equal(measurement(catalog.projects[0],{manual:24}).value,24)
+  const {data}=projectGithub(emptyLedger(),catalog)
+  assert.equal(data.projects[0].updatedAt,at+50000)
+  await response(await githubAPI(request(),env,at+610000))
+  assert.equal(feedCalls,1)
+  assert.equal(apiCalls,3)
+  assert.equal(sql.prepare('SELECT retry_at FROM github_catalogs').get()?.retry_at,until)
+  const back=await response(await githubAPI(request(),env,until+500))
+  assert.equal(back.catalog?.projects[0].recent,undefined)
+  assert.equal(back.warning,null)
+})
+test('public feed reads no private URLs, pins the README to the new commit, and counts checkboxes only',async t=>{
+  const latest='f'.repeat(40)
+  const seen:string[]=[]
+  simulated(t,(url,opts)=>{
+    if(url.host==='api.github.com')return repoReply(url)
+    seen.push(url.pathname)
+    assert.equal(opts.credentials,'omit')
+    if(url.host==='github.com')return new Response(testAtom([latest],now+300000),{headers:{'Content-Type':'application/atom+xml'}})
+    return new Response('- [x] shipped\n- [x] done\n- [ ] later')
+  })
+  const {catalog}=await readRepositories({login:'dev',id:12,now})
+  const p=catalog.projects[0]
+  p.details!.issues={done:0,total:0}
+  const next=await readPublicActivity({...catalog,projects:[p,{...p,id:'gh_r_999',private:true,name:'never-transmit'}]},now+400000)
+  assert.deepEqual(seen,['/dev/demo/commits/HEAD.atom','/dev/demo/'+latest+'/README.md'])
+  assert.equal(measurement(next.projects[0]).automatic,67)
+  assert.equal(measurement(next.projects[0]).label,'README 任务')
+  assert.equal(measurement(p).value,null)
+  assert.equal(next.projects[1].recent,undefined)
 })

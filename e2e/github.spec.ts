@@ -215,3 +215,32 @@ test('a private GitHub settings link loads cloud choices first and never leaves 
   await button(page,'GitHub 同步设置').click()
   await expect(dialog(page).getByRole('link',{name:/继续安装/})).toHaveAttribute('href',state.data.installUrl)
 })
+
+test('public commit activity can advance while task counts are rate limited; manual choices still win',async({page},info)=>{
+  const {state,attach}=backend()
+  const cat=state.data.catalog!
+  cat.feed={at:stamp,read:8,total:8}
+  state.data.warning='rate'
+  state.data.retryAt=stamp+900000
+  const p=cat.projects[1]
+  p.recent={sha:'c'.repeat(40),commitAt:stamp+100,after:2,checklist:{done:1,total:4}}
+  state.ledger.github={choices:{gh_r_2:{manual:60}}}
+  if(info.project.name==='iphone')await page.setViewportSize({width:320,height:650})
+  await attach(page)
+  await expect(page.locator('.git-strip')).toContainText('已检查提交')
+  await expect(page.locator('.git-row').first()).toContainText('新提交 2 次')
+  await expect(button(page,'studio-notes 修正进度')).toContainText('60%')
+  await check(page)
+  await button(page,'studio-notes 项目详情').click()
+  await expect(dialog(page)).toContainText('自动进度 25%')
+  await expect(dialog(page)).toContainText('上次统计的提交数')
+  await expect(dialog(page)).toContainText('最近提交')
+  await expect(dialog(page)).toContainText('任务和 PR 统计截至')
+  await expect(dialog(page).getByRole('link',{name:/ccccccc/})).toHaveAttribute('href','https://github.com/demo-owner/studio-notes/commit/'+'c'.repeat(40))
+  await check(page)
+  await button(page,'关闭').click()
+  await button(page,'GitHub 同步设置').click()
+  await expect(dialog(page)).toContainText('已检查 8 个公开仓库的提交')
+  await expect(dialog(page)).toContainText('后重试')
+  await check(page)
+})

@@ -13,6 +13,7 @@ function useGitStatus(){
   if(error)return error
   if(pending)return '正在检查更新…'
   if(message)return message
+  if(result?.warning==='rate'&&result.catalog?.feed?.read)return '已检查提交 · '+shortDate(result.catalog.feed.at,now).slice(-5)
   if(result?.warning==='rate')return (result.catalog?'上次读取 ':'请求受限 · ')+shortDate(result.catalog?.at??result.retryAt,now).slice(-5)+(result.catalog?'':' 后重试')
   if(result?.warning==='busy')return '云端正在读取…'
   if(result?.warning==='partial')return '部分项目待更新'
@@ -44,7 +45,7 @@ export function GitRows({items}:{items:ProjectLink[]}){
   return <div className="card git-rows">
     <div className="git-head" aria-hidden><span>项目</span><span>最近活动</span><span>已完成 Issues</span><span>开放 PR</span><span>进度</span><i/></div>
     {items.map(({project:p,item,value,choice,tasks})=>{
-      const activity=item.details?.commitAt||item.pushedAt||item.updatedAt
+      const activity=item.recent?.commitAt||item.details?.commitAt||item.pushedAt||item.updatedAt
       const commits=item.details?.commits
       const count=sessions.get(p.id)
       return <div className="git-row" key={p.id}>
@@ -54,7 +55,7 @@ export function GitRows({items}:{items:ProjectLink[]}){
             {item.fork&&<GitFork size={14} aria-label="Fork"/>}
             {item.archived&&<small>已归档</small>}
           </span>
-          <small>{item.board?'项目看板':commits!=null?commits+' 次提交':'代码仓库'}{count?' · '+count+' 次会话':''}
+          <small>{item.board?'项目看板':item.recent?item.recent.after?'新提交 '+item.recent.after+' 次':'有新提交':commits!=null?commits+' 次提交':'代码仓库'}{count?' · '+count+' 次会话':''}
             <span className="git-when"> · {shortDate(activity,now)}</span>{item.incomplete?' · 待更新':''}</small>
         </button>
         <span className="git-cell">{shortDate(activity,now)}</span>
@@ -83,6 +84,7 @@ export function GitDetailsView({link}:{link:ProjectLink}){
   const {github,now,open}=useApp()
   const {item,choice,value,automatic,label,tasks}=link
   const d=item.details
+  const latest=item.recent??d
   const path=gitPage(github.result!.catalog!.login,item)
   return <div className="git-details">
     <section className="field-card">
@@ -93,13 +95,15 @@ export function GitDetailsView({link}:{link:ProjectLink}){
     </section>
     <a className="git-link" href={path} target="_blank" rel="noreferrer"><GitMark size={28}/><span>{item.name}{item.private?' · 私有':''}</span><ArrowUpRight size={16}/></a>
     {!item.board&&<dl>
-      <div><dt>默认分支提交</dt><dd>{d?.commits??'—'}</dd></div>
-      {d?.sha&&<div><dt>最近提交</dt><dd><a target="_blank" rel="noreferrer" href={path+'/commit/'+d.sha}>
-        <GitCommitHorizontal size={15}/>{d.sha.slice(0,7)}{d.commitAt?' · '+shortDate(d.commitAt,now):''}</a></dd></div>}
+      <div><dt>{item.recent?'上次统计的提交数':'默认分支提交'}</dt><dd>{d?.commits??'—'}</dd></div>
+      {item.recent?.after&&<div><dt>之后的新提交</dt><dd>{item.recent.after} 次</dd></div>}
+      {latest?.sha&&<div><dt>最近提交</dt><dd><a target="_blank" rel="noreferrer" href={path+'/commit/'+latest.sha}>
+        <GitCommitHorizontal size={15}/>{latest.sha.slice(0,7)}{latest.commitAt?' · '+shortDate(latest.commitAt,now):''}</a></dd></div>}
       <div><dt>Issues</dt><dd>{!d?.issues?'待更新':d.issues.total?d.issues.done+' / '+d.issues.total+' 已完成':'暂无任务'}</dd></div>
       <div><dt>Pull Requests</dt><dd>{!d?.pulls?'待更新':d.pulls.total?d.pulls.open+' 开放 · '+d.pulls.merged+' 已合并':'暂无 PR'}</dd></div>
       {d?.milestones.map(m=><div key={m.number}><dt>{m.title}</dt><dd>{m.counts.done} / {m.counts.total}{m.due?' · '+shortDate(m.due,now).split(' ')[0]+' 到期':''}</dd></div>)}
     </dl>}
+    {github.result?.warning==='rate'&&item.sampledAt>0&&<p className="hint">任务和 PR 统计截至 {shortDate(item.sampledAt,now)}。{item.recent?'最新提交来自 GitHub 公开订阅。':''}</p>}
     {link.source&&<button className="text-btn" onClick={()=>open({type:'project',project:link.source})}>编辑已关联的项目<ChevronRight size={16}/></button>}
   </div>
 }
@@ -189,7 +193,8 @@ export function GitSettings({failed}:{failed?:boolean}){
         <div className="form-between"><strong>{info?items.filter(p=>isIncluded(p,draft)).length+' 个项目':'GitHub'}</strong>
           <button className="text-btn" disabled={github.pending} onClick={()=>github.refresh(true)}><RefreshCw size={16} className={github.pending?'rotating':''}/>立即同步</button></div>
         <p className="hint">{info?'上次读取 · '+shortDate(info.at,now):status}</p>
-        {result?.warning==='rate'&&<p className="hint">GitHub 暂时限制请求，{shortDate(result.retryAt,now)} 后重试。{result.state==='public'&&'授权后使用独立额度。'}</p>}
+        {!!info?.feed?.read&&<p className="hint">已检查 {info.feed.read} 个公开仓库的提交 · {shortDate(info.feed.at,now)}</p>}
+        {result?.warning==='rate'&&<p className="hint">GitHub 暂时限制项目列表和任务请求，{shortDate(result.retryAt,now)} 后重试。{result.state==='public'&&'授权后使用独立额度。'}</p>}
         {result?.warning==='partial'&&<p className="hint">部分仓库的任务或提交数据暂未读完，会继续同步。</p>}
         {result?.boards==='restricted'&&<p className="hint">当前 GitHub 授权无法读取个人 Projects 看板。仓库仍可同步。</p>}
         {result?.boards==='partial'&&<p className="hint">看板数据不完整，未对部分任务估算进度。</p>}

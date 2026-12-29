@@ -19,10 +19,12 @@ export const gitProject=z.object({
   archived:z.boolean(),fork:z.boolean(),updatedAt:count,pushedAt:count,
   board:count.positive().nullable(),details:repositoryDetails.nullable(),
   sampledAt:count,incomplete:z.boolean(),openCount:count.optional(),
+  recent:z.object({sha:z.string().regex(/^[a-f0-9]{40}$/),commitAt:count,after:count.nullable(),checklist:tally.optional()}).optional(),
 }).refine(p=>p.board===null?p.id.startsWith('gh_r_')&&repoName.safeParse(p.name).success:p.id.startsWith('gh_b_'))
 export type GitProject=z.infer<typeof gitProject>
 export const gitCatalog=z.object({
   login:gitLogin,at:count,projects:z.array(gitProject).max(1000),limited:z.boolean(),
+  feed:z.object({at:count,read:count,total:count}).optional(),
 }).refine(c=>new Set(c.projects.map(p=>p.id)).size===c.projects.length)
 export type GitCatalog=z.infer<typeof gitCatalog>
 export const gitResponse=z.object({
@@ -41,11 +43,12 @@ export const tallyPercent=(t:Tally|null|undefined)=>t?.total?
 
 export function measurement(p:GitProject,choice:GitChoice={}){
   const d=p.details
+  const checklist=p.recent?.checklist??d?.checklist
   const milestone=d?.milestones.find(m=>m.number===choice.milestone)
   const [label,tasks]:[string,Tally|null]=p.board?['看板任务',d?.issues??null]:
     choice.milestone?['里程碑',milestone?.counts??null]:
     d?.issues?.total?['Issues',d.issues]:
-    d?.checklist?.total&&d.issues?['README 任务',d.checklist]:['Issues',d?.issues??null]
+    checklist?.total&&d?.issues?['README 任务',checklist]:['Issues',d?.issues??null]
   const automatic=tallyPercent(tasks)
   return {label,tasks,automatic,value:choice.manual??automatic}
 }
@@ -74,7 +77,7 @@ export function projectGithub(ledger:Ledger,catalog:GitCatalog|null){
       description:source?.description||item.description,icon:source?.icon??(item.board?'box':'code'),
       color:source?.color??(item.board?'purple':'blue'),
       progress:metric.value??0,
-      updatedAt:Math.max(source?.updatedAt??0,item.pushedAt,item.updatedAt,choice.editedAt??0),
+      updatedAt:Math.max(source?.updatedAt??0,item.pushedAt,item.updatedAt,item.recent?.commitAt??0,choice.editedAt??0),
     }
     links.set(id,{item,source,choice,project,...metric})
     generated.push(project)

@@ -4,7 +4,7 @@ import type {Database} from './api'
 import {gitLogin} from '../src/core/github'
 import {callGithub,json,RemoteFailure,type Account} from './github-client'
 
-export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string;QF_GH_INITIAL?:string;QF_GH_CHECK_UNTIL?:string}
+export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string;QF_GH_INITIAL?:string}
 export function configured(env:GitEnv):Account|null{
   const [login,raw]=(env.QF_GH_ACCOUNT??'').split(':')
   const id=Number(raw)

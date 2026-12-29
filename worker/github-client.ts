@@ -26,7 +26,7 @@ const github='https://api.github.com'
 const headers={'User-Agent':'QuotaFlow-Projects/1.0','Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}
 const hasNext=(r:Response)=>/<[^>]*>;\s*rel="next"/.test(r.headers.get('link')??'')
 const age=60_000
-async function bounded(r:Response,max:number){
+export async function bounded(r:Response,max:number){
   if(+String(r.headers.get('Content-Length')??0)>max){await r.body?.cancel();throw new RemoteFailure(413)}
   if(!r.body)return ''
   const read=r.body.getReader(),decoder=new TextDecoder()
@@ -136,10 +136,11 @@ export async function readRepositories(options:Options){
         const key='gh_r_'+r.id
         const last=old.get(key)
         const changed=!last||last.pushedAt!==(r.pushed_at??0)||last.updatedAt!==r.updated_at||last.name!==r.name||
-          last.openCount!==r.open_issues_count||last.private!==r.private
+          last.openCount!==r.open_issues_count||last.private!==r.private||!!last.recent
         rows.set(key,{id:key,name:r.name,private:r.private,description:r.description?.trim().slice(0,600)??'',
           fork:r.fork,archived:r.archived,updatedAt:r.updated_at,pushedAt:r.pushed_at??0,board:null,openCount:r.open_issues_count,
-          sampledAt:last?.sampledAt??0,details:last?.details??null,incomplete:changed||!!last?.incomplete})
+          sampledAt:last?.sampledAt??0,details:last?.details??null,incomplete:changed||!!last?.incomplete,
+          ...(!r.private&&last?.recent?{recent:last.recent}:{})})
       }
       if(!hasNext(response))return
     }
@@ -175,7 +176,7 @@ export async function readRepositories(options:Options){
       if(e instanceof RemoteFailure&&e.status===410)Object.assign(d,workCounts([]))
       else incomplete=true
     }
-    if(!samePush||d.commits===null||before?.incomplete||before?.name!==p.name){
+    if(!samePush||d.commits===null||before?.incomplete||before?.recent||before?.name!==p.name){
       try{
         const response=await call(root+'/commits?per_page=1')
         const list=commits.parse(await json(response))
@@ -183,12 +184,14 @@ export async function readRepositories(options:Options){
         d.commits=last?Number(last[1]):hasNext(response)?null:list.length
         d.commitAt=list[0]?.commit.committer?.date??null
         d.sha=list[0]?.sha??null
+        if(p.recent?.sha===d.sha&&p.recent?.checklist)d.checklist=p.recent.checklist
+        delete p.recent
       }catch(e){
-        if(e instanceof RemoteFailure&&e.status===409){d.commits=0;d.commitAt=null;d.sha=null}
+        if(e instanceof RemoteFailure&&e.status===409){d.commits=0;d.commitAt=null;d.sha=null;delete p.recent}
         else incomplete=true
       }
     }
-    if(!d.issues?.total&&d.commits!==0&&(!samePush||!d.checklist||before?.incomplete||before?.details?.issues?.total)){
+    if(!d.issues?.total&&d.commits!==0&&(!samePush||!d.checklist||before?.incomplete||before?.recent||before?.details?.issues?.total)){
       try{
         let r:Response
         if(p.private){

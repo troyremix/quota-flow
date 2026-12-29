@@ -2,6 +2,7 @@ import {z} from 'zod'
 import {gitCatalog,gitResponse,type GitResponse} from '../src/core/github'
 import {beginRegistration,canInstall,configured,getApp,installation,installLink,visitor,type GitEnv} from './github-app'
 import {readBoards,readRepositories,RemoteFailure,type Account} from './github-client'
+import {readPublicActivity} from './github-feed'
 
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{
   'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',Vary:'oai-authenticated-user-id',
@@ -36,6 +37,29 @@ async function initialCache(env:GitEnv,account:Account,now:number,row:CacheRow|n
   }catch{return row}
 }
 
+// A separate activity timestamp never implies that the task list has been
+// refreshed. Keep the server's REST deadline intact across all devices.
+async function activity(env:GitEnv,account:Account,result:GitResponse,row:CacheRow,force:boolean):Promise<GitResponse>{
+  const {catalog,now}=result
+  if(!catalog||catalog.login!==account.login||catalog.projects.some(p=>p.private||p.board)||
+    row.lock_until>now||now-(catalog.feed?.at??catalog.at)<(force?manualCooldown:ttl))return result
+  const scope=getScope(account),lock=now+30000
+  const claim=await env.DB.prepare('UPDATE github_catalogs SET lock_until=? WHERE scope=? AND lock_until<=? AND retry_at>? AND refreshed=?')
+    .bind(lock,scope,now,now,row.refreshed).run()
+  if(!claim.meta.changes)return result
+  try{
+    const fresh=gitCatalog.parse(await readPublicActivity(catalog,now))
+    const payload=JSON.stringify(cacheSchema.parse({...result,catalog:fresh}))
+    if(new TextEncoder().encode(payload).length>1_650_000)throw new RemoteFailure(413)
+    const saved=await env.DB.prepare('UPDATE github_catalogs SET payload=?,lock_until=0 WHERE scope=? AND lock_until=?')
+      .bind(payload,scope,lock).run()
+    return saved.meta.changes?{...result,catalog:fresh}:result
+  }catch{
+    await env.DB.prepare('UPDATE github_catalogs SET lock_until=0 WHERE scope=? AND lock_until=?').bind(scope,lock).run()
+    return result
+  }
+}
+
 // The service-only public check and the signed-in app use the very same
 // catalog. No visitor identity, preferences or private reads enter that cache.
 async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App):Promise<GitResponse>{
@@ -56,7 +80,10 @@ async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App
     const visible=fallback.success?fallback.data.catalog:null
     if(visible?.login===account.login&&visible.projects.every(p=>!p.private&&!p.board))result.catalog=visible
   }
-  if(row?.retry_at&&row.retry_at>now)return {...result,warning:'rate'}
+  if(row?.retry_at&&row.retry_at>now){
+    result.warning='rate'
+    return app?result:activity(env,account,result,row,force)
+  }
   if(row&&row.lock_until>now)return {...result,warning:'busy'}
   if(row&&result.catalog&&now-row.refreshed<(force?manualCooldown:result.catalog.limited?90_000:ttl)){
     return {...result,warning:result.catalog.limited?'partial':null}
@@ -94,6 +121,7 @@ async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App
     }
     retryAt=e instanceof RemoteFailure?e.retryAt:0
     await db.prepare('UPDATE github_catalogs SET lock_until=0,retry_at=? WHERE scope=? AND lock_until=?').bind(retryAt,scope,lock).run()
+    if(retryAt&&!app&&row)return activity(env,account,{...result,warning:'rate',retryAt},{...row,retry_at:retryAt},force)
     return {...result,warning:retryAt?'rate':'offline',retryAt,state:app?'unavailable':'public',
       installUrl:app?result.installUrl??installLink(app.slug):null}
   }
@@ -113,7 +141,8 @@ export async function githubAPI(req:Request,env:GitEnv,now=Date.now()){
     // from the fixed public GitHub account. Never fall back to a user row.
     const {catalog,warning,retryAt}=await sync(env,account,now,false)
     const rows=catalog?.projects??[]
-    return reply({at:catalog?.at??0,warning,retryAt,count:rows.length,
+    return reply({at:catalog?.at??0,warning,retryAt,count:rows.length,activity:catalog?.feed??null,
+      changed:rows.filter(p=>p.recent).length,
       originals:rows.filter(p=>!p.fork&&!p.archived).length,
       details:rows.filter(p=>p.details&&!p.incomplete).length,
       issues:rows.reduce((sum,p)=>sum+(p.details?.issues?.total??0),0),
