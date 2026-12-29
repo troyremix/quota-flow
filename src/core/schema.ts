@@ -61,8 +61,26 @@ const planInfo=z.object({
 })
 export type PlanInfo=z.infer<typeof planInfo>
 
+// Only local decisions are synced with the ledger. GitHub can change the
+// repository name without invalidating a choice or a session link.
+const gitChoice=z.object({
+  manual:z.number().int().min(0).max(100).optional(),
+  milestone:z.number().int().positive().optional(),
+  localId:id.optional(),hidden:z.boolean().optional(),editedAt:time.optional(),
+})
+export type GitChoice=z.infer<typeof gitChoice>
+const githubSettings=z.object({
+  paused:z.boolean().optional(),forks:z.boolean().optional(),archived:z.boolean().optional(),
+  choices:z.record(z.string().regex(/^gh_[rb]_[1-9]\d{0,19}$/),gitChoice).optional(),
+}).refine(s=>{
+  const rows=Object.values(s.choices??{})
+  const linked=rows.flatMap(row=>row.localId?[row.localId]:[])
+  return rows.length<=2000&&new Set(linked).size===linked.length
+},'请勿将多个 GitHub 项目关联到同一本机项目')
+
 export const dataSchema=z.object({
   version:z.literal(1),
+  github:githubSettings.optional(),
   livePlans:z.object({codex:planInfo.optional(),gemini:planInfo.optional()}).optional(),
   subs:z.array(subSchema).max(250),
   projects:z.array(projectSchema).max(2000),

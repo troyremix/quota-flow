@@ -1,12 +1,21 @@
-import {ledgerAPI,type Database} from './api'
+import {ledgerAPI} from './api'
+import {githubAPI} from './github'
+import {githubRegistration,type GitEnv} from './github-app'
 import {desktopResponse} from './desktop'
 import {liveAPI} from './live'
 import {frontend,type Release} from './release'
 
 declare const EMBEDDED:Release
 export default {
-  async fetch(request:Request,env:{DB:Database}){
+  async fetch(request:Request,env:GitEnv){
     const url=new URL(request.url)
+    if(url.pathname==='/api/github'||url.pathname==='/api/github/public'||['/github/connect','/github/manifest','/github/installed'].includes(url.pathname)){
+      try{
+        return url.pathname.startsWith('/github/')?await githubRegistration(request,env):await githubAPI(request,env)
+      }catch(e){
+        return Response.json({error:'GitHub temporarily unavailable'},{status:e instanceof SyntaxError?400:503,headers:{'Cache-Control':'private, no-store'}})
+      }
+    }
     if(url.pathname==='/api/ledger'||url.pathname==='/api/live'){
       try{return url.pathname==='/api/live'?await liveAPI(request,env.DB):await ledgerAPI(request,env.DB)}
       catch(e){

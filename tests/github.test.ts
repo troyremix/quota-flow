@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {generateKeyPairSync,randomBytes,verify} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import type {Database} from '../worker/api'
+import {githubAPI} from '../worker/github'
+import {githubRegistration,type GitEnv} from '../worker/github-app'
+import {workCounts,boardProgress,taskList,readRepositories} from '../worker/github-client'
+import {gitResponse,projectGithub,measurement,tallyPercent,withoutGithub,setGitChoice,type GitResponse} from '../src/core/github'
+import {emptyLedger,dataSchema,type Project} from '../src/core/schema'
+
+const now=Date.parse('2026-03-25T11:00:00Z')
+const site='https://app.example.com'
+const viewer='site-owner'
+const sample={id:997,owner:{login:'dev',id:12},name:'demo',private:false,fork:false,archived:false,
+  description:'Small sample',pushed_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()}
+const work=[{state:'open'},{state:'closed',state_reason:'completed'},{state:'closed',state_reason:'not_planned'},
+  {state:'closed',state_reason:'duplicate'},{state:'closed',pull_request:{merged_at:'2026-03-24T00:00:00Z'}},
+  {state:'open',pull_request:{merged_at:null}}]
+
+function setup(){
+  const sql=new DatabaseSync(':memory:')
+  for(const name of ['0000_ledgers','0001_quota_feeds','0002_github'])sql.exec(readFileSync('drizzle/'+name+'.sql','utf8'))
+  const env:GitEnv={
+    DB:{prepare(query:string){
+      const s=sql.prepare(query)
+      return {bind(...args:(number|string)[]){
+        return {first:()=>s.get(...args)??null,run:()=>({meta:{changes:s.run(...args).changes}})}
+      }}
+    }} as unknown as Database,
+    QF_GH_ACCOUNT:'dev:12',QF_GH_VIEWER:viewer,QF_GH_KEY:randomBytes(32).toString('base64'),
+  }
+  return {sql,env}
+}
+const request=(action?:string,owner=viewer,path='/api/github',origin=site)=>new Request(site+path,{
+  headers:{'X-QuotaFlow':'1','Content-Type':'application/json','oai-authenticated-user-id':owner,Origin:origin},
+  method:action?'POST':'GET',body:action?JSON.stringify({action}):undefined,
+})
+const response=async (r:Response):Promise<GitResponse>=>{assert.equal(r.status,200);return gitResponse.parse(await r.json())}
+function simulated(t:{after(fn:()=>void):void},run:(url:URL,o:RequestInit)=>Response){
+  const saved=globalThis.fetch
+  globalThis.fetch=async (input,init={})=>run(new URL(String(input)),init)
+  t.after(()=>{globalThis.fetch=saved})
+}
+function repoReply(url:URL,repo=sample){
+  if(url.pathname==='/users/dev/repos')return Response.json([repo])
+  if(url.pathname.endsWith('/issues'))return Response.json(work)
+  if(url.pathname.endsWith('/commits'))return Response.json([{sha:'a'.repeat(40),commit:{committer:{date:sample.pushed_at}}}],{
+    headers:{Link:'<https://api.github.com/repos/dev/demo/commits?per_page=1&page=18>; rel="last"'}})
+  return new Response(null,{status:404})
+}
+
+test('Issues, PRs, duplicate closures, milestones and task files have distinct denominators',()=>{
+  const milestone={number:2,title:'v1',state:'open',due_on:null}
+  const v=workCounts(work.map(x=>({...x,milestone})))
+  assert.deepEqual(v.issues,{done:1,total:2})
+  assert.deepEqual(v.pulls,{open:1,total:2,merged:1})
+  assert.deepEqual(v.milestones[0].counts,{done:1,total:2})
+  assert.deepEqual(taskList('- [x] a\n+ [ ] b\n~~~\n- [x] ignored\n~~~\n<!-- - [x] ignored -->\n1. [X] c'),{done:2,total:3})
+  assert.equal(tallyPercent({done:0,total:0}),null)
+  assert.equal(tallyPercent({done:499,total:500}),99)
+  assert.equal(tallyPercent({done:5,total:5}),100)
+  assert.deepEqual(boardProgress([{type:'DRAFT_ISSUE',status:{name:'Done'},content:{},isArchived:false},
+    {type:'ISSUE',status:null,content:{state:'OPEN'},isArchived:false},
+    {type:'ISSUE',status:null,content:{state:'CLOSED'},isArchived:true},
+    {type:'PULL_REQUEST',status:null,content:{state:'CLOSED'},isArchived:false}]),{done:1,total:3})
+})
+
+test('the public cloud check never requests private projects and signed-in refresh uses a shared, bounded cache',async t=>{
+  const {env,sql}=setup()
+  let calls=0
+  simulated(t,(url,opts)=>{
+    assert.equal(opts.redirect,'error')
+    assert.equal(new Headers(opts.headers).has('Authorization'),false)
+    calls++
+    return repoReply(url)
+  })
+  for(const owner of ['', 'other'])assert.equal((await githubAPI(request(undefined,owner),env,now)).status,401)
+  assert.equal((await githubAPI(request('register',viewer,'/api/github','https://other.test'),env,now)).status,403)
+  assert.equal((await githubAPI(request('connect'),env,now)).status,400)
+  const health=await githubAPI(request(undefined,'','/api/github/public'),env,now)
+  assert.equal((await health.json()).originals,1)
+  const r=await githubAPI(request(),env,now+1)
+  assert.equal(r.headers.get('Cache-Control'),'private, no-store')
+  const snap=await response(r)
+  assert.equal(snap.catalog?.projects[0].details?.commits,18)
+  assert.equal(snap.catalog?.projects[0].details?.issues?.total,2)
+  assert.equal(snap.catalog?.projects[0].incomplete,false)
+  assert.equal(calls,3)
+  await response(await githubAPI(request('refresh'),env,now+3000))
+  assert.equal(calls,3)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM ledgers').get()?.n,0)
+})
+
+test('manual percentages survive renames and unrelated edits, clearing them restores live counts and keeps session identity',async t=>{
+  simulated(t,url=>repoReply(url))
+  const {catalog}=await readRepositories({login:'dev',id:12,now})
+  const base=emptyLedger()
+  const p:Project={name:'Old name',id:'existing',progress:36,color:'blue',icon:'code',description:'local',updatedAt:now}
+  base.projects.push(p)
+  const item=catalog.projects[0]
+  const linked=setGitChoice(base,item.id,{localId:p.id,manual:77})
+  const {data,projectLinks}=projectGithub(linked,catalog)
+  assert.equal(data.projects.length,1)
+  assert.equal(data.projects[0].progress,77)
+  assert.equal(data.projects[0].name,p.name)
+  assert.deepEqual(withoutGithub(data,projectLinks,linked),linked)
+  item.name='renamed'
+  assert.equal(projectGithub(linked,catalog).data.projects[0].progress,77)
+  const reset=setGitChoice(linked,item.id,{localId:p.id})
+  assert.equal(projectGithub(reset,catalog).data.projects[0].progress,50)
+  assert.equal(projectGithub(setGitChoice(linked,item.id,{hidden:true}),catalog).data.projects[0].progress,36)
+  const feed=projectGithub(base,catalog)
+  assert.equal(feed.data.projects.length,2)
+  assert.equal(feed.projectLinks.get(item.id)?.project.id,item.id)
+  assert.deepEqual(withoutGithub(feed.data,feed.projectLinks,base),base)
+  const advance=withoutGithub({...feed.data,projects:feed.data.projects.map(v=>v.id===item.id?{...v,progress:94}:v)},feed.projectLinks,base)
+  assert.equal(advance.github?.choices?.[item.id].manual,94)
+  assert.equal(dataSchema.parse(advance).projects.length,1)
+  assert.equal(measurement({...item,details:null}).value,null)
+  assert.equal(measurement({...item,details:null},{manual:0}).value,0)
+  const filtered=projectGithub(base,{...catalog,projects:[{...item,fork:true}]})
+  assert.equal(filtered.projectLinks.size,0)
+  assert.equal(projectGithub({...base,github:{forks:true}},{...catalog,projects:[{...item,fork:true}]}).projectLinks.size,1)
+})
+
+test('real GitHub App handshake shape binds state to the owner, encrypts the key and limits every token to read access',async t=>{
+  const {env,sql}=setup()
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  const pem=privateKey.export({type:'pkcs1',format:'pem'}).toString()
+  let calls=0,appSigned=false,authRequested=false,revoked=false
+  simulated(t,(url,opts)=>{
+    const auth=new Headers(opts.headers).get('Authorization')
+    if(url.pathname.includes('/app-manifests/')){
+      calls++
+      assert.equal(auth,null)
+      return Response.json({id:99,owner:{id:12},slug:'example-read-only',permissions:{metadata:'read'},pem,
+        client_secret:'private-response',webhook_secret:'not-needed'})
+    }
+    if(url.pathname==='/users/dev/installation'){
+      if(revoked)return new Response(null,{status:404})
+      const token=auth!.slice(7).split('.')
+      appSigned=verify('SHA256',Buffer.from(token.slice(0,2).join('.')),publicKey,Buffer.from(token[2],'base64url'))
+      return Response.json({id:63,app_id:99,account:{id:12},suspended_at:null})
+    }
+    if(url.pathname==='/app/installations/63/access_tokens'){
+      authRequested=true
+      assert.deepEqual(JSON.parse(String(opts.body)),{permissions:{metadata:'read',contents:'read',issues:'read',pull_requests:'read'}})
+      return Response.json({token:'one-use-value'})
+    }
+    if(url.pathname==='/installation/repositories'){
+      assert.equal(auth,'Bearer one-use-value')
+      return Response.json({repositories:[{...sample,id:34,name:'example-secret',private:true}]})
+    }
+    if(url.pathname==='/graphql')return Response.json({data:{user:{projectsV2:{nodes:[],pageInfo:{hasNextPage:false}}}}})
+    return repoReply(url)
+  })
+  const state=(await (await githubAPI(request('register'),env,now)).json()).state
+  const page=await githubRegistration(request(undefined,viewer,'/github/connect?state='+state),env,now+10)
+  assert.match(await page.text(),/https:\/\/github.com\/settings\/apps\/new/)
+  const path='/github/manifest?state='+state+'&code=tmp1234567'
+  assert.equal((await githubRegistration(request(undefined,'other',path),env,now+50)).status,403)
+  assert.equal((await githubRegistration(request(undefined,viewer,path),env,now+50)).headers.get('location'),'https://github.com/apps/example-read-only/installations/new')
+  assert.equal((await githubRegistration(request(undefined,viewer,path),env,now+90)).headers.get('location'),'/#projects/github-error')
+  assert.equal(calls,1)
+  assert.doesNotMatch(JSON.stringify(sql.prepare('SELECT * FROM github_apps').all()),/PRIVATE KEY|private-response|not-needed|tmp1234567/)
+  const data=await response(await githubAPI(request(),env,now+100))
+  assert.equal(appSigned,true)
+  assert.equal(authRequested,true)
+  assert.equal(data.state,'connected')
+  assert.equal(data.boards,'ok')
+  assert.equal(data.catalog?.projects.length,2)
+  assert.doesNotMatch(JSON.stringify(data),/one-use-value|PRIVATE KEY|private-response|not-needed/)
+  const check=await githubAPI(request(undefined,'','/api/github/public'),env,now+500)
+  assert.equal((await check.json()).count,1)
+  revoked=true
+  const fallback=await response(await githubAPI(request('refresh'),env,now+90000))
+  assert.equal(fallback.state,'install')
+  assert.equal(fallback.catalog?.projects.length,1)
+  assert.equal((await githubAPI(request('forget'),env,now+91000)).status,200)
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM github_apps').get()?.n,0)
+  assert.doesNotMatch(JSON.stringify(sql.prepare('SELECT * FROM github_catalogs').all()),/example-secret/)
+})
