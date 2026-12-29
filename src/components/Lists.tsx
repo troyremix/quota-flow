@@ -1,5 +1,6 @@
 import {useState} from 'react'
-import {CalendarClock, CreditCard, FolderKanban, MessageSquareText, Pencil, Plus, RefreshCw} from 'lucide-react'
+import {CalendarClock, CreditCard, FolderKanban, MessageSquareText, Pencil, Pin, Plus, RefreshCw} from 'lucide-react'
+import {isAutomatic} from '../core/projection'
 import {catalog} from '../core/catalog'
 import {countdown, HOUR, shortDate, timeSpent, type View} from '../core/quota'
 import {displayPercent,digit, type Project,type Session} from '../core/schema'
@@ -86,12 +87,13 @@ function SubRow({view,full}:{view:View;full:boolean}){
 }
 
 export function ProjectList({projects}:{projects:Project[]}){
-  const {open,projectLinks,now}=useApp()
+  const {open,projectLinks,now,data}=useApp()
   return projects.length?<div className="project-list">
     {projects.map(p=><button className={'project-line tone-'+p.color} key={p.id} onClick={()=>open({type:'projectView',id:p.id})}>
-      {projectLinks.has(p.id)?<GitMark/>:<ProjectMark item={p}/>}<span className="project-data"><span><strong>{p.name}</strong>
+      {projectLinks.has(p.id)?<GitMark/>:<ProjectMark item={p}/>}<span className="project-data"><span><strong>{data.projectNotes?.[p.id]?.pinned&&<Pin size={13} aria-label="已置顶"/>}{p.name}</strong>
         <b>{projectLinks.get(p.id)?.value===null?'待评估':p.progress+'%'}</b></span>
-        {projectLinks.get(p.id)?.value===null?<small>最近活动 · {shortDate(p.updatedAt,now)}</small>:<Bar value={p.progress} label={p.name+' 进度'}/>}
+        {data.projectNotes?.[p.id]?.next?<small>下一步 · {data.projectNotes[p.id].next}</small>:
+          projectLinks.get(p.id)?.value===null?<small>{(projectLinks.get(p.id)?.item.recent??projectLinks.get(p.id)?.item.details)?.subject||'最近活动 · '+shortDate(p.updatedAt,now)}</small>:<Bar value={p.progress} label={p.name+' 进度'}/>}
       </span></button>)}
   </div>:<Empty compact title="暂无进行中的项目" icon={FolderKanban} label="新建项目" action={()=>open({type:'project'})}/>
 }
@@ -106,7 +108,7 @@ export function SessionList({sessions,compact=false}:{sessions:Session[];compact
       const date=shortDate(s.at,now)
       return <button className="session-line" key={s.id} onClick={()=>open({type:'sessionView',id:s.id})}>
         <Logo provider={sub?.provider||s.provider} size={compact?36:42}/>
-        <span className="session-title"><strong>{s.title}</strong><small>{sub?.name||s.subName}{assigned?' · '+assigned:''}</small></span>
+        <span className="session-title"><strong>{s.title}</strong><small>{sub?.name||s.subName}{isAutomatic(s)?' · 自动':''}{assigned?' · '+assigned:''}</small></span>
         {!compact&&<span className="session-values">{s.amounts.filter(v=>v.amount>0).map(a=>digit(a.amount)+a.unit).join(' / ')}</span>}
         <span className="session-time">{date}{!compact&&<small>{s.minutes?timeSpent(s.minutes):'未记时长'}</small>}</span>
       </button>

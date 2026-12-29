@@ -1,7 +1,7 @@
 declare const DESKTOP_JS:string
 
 // This page is separate from the dashboard. It can request exactly one
-// operation from the native client: collect sanitized quota readings.
+// operation from the native client: collect sanitized quota and model readings.
 const html=`<!doctype html>
 <html lang="zh-Hans"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -42,17 +42,22 @@ button:disabled{opacity:.64;cursor:wait}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #warning:empty{display:none}
 footer{margin-top:17px}
+details{font-size:14px;color:var(--muted)}
+details:not(:empty){padding-top:10px;margin-top:10px;border-top:1px solid var(--line)}
+summary{cursor:pointer;color:var(--accent)}
+details p{margin:7px 0 0}
+#activity{font-size:13px;margin-bottom:5px}
 @media(max-width:480px){main{padding:17px}article{padding:16px}.line{flex-wrap:wrap}header small{display:none}.usage>span{width:100%}}
 </style></head><body>
 <main>
-  <header><div class="logo"><img src="/icons/quota.svg" width="31" height="31" alt=""><strong>QuotaFlow</strong></div><small>Windows 同步助手</small></header>
+  <header><div class="logo"><img src="/icons/quota.svg" width="31" height="31" alt=""><strong>QuotaFlow</strong></div><small id="version">Windows 同步助手</small></header>
   <h1 id="title">正在检查连接…</h1>
   <p id="hint">请在 Windows 同步助手中打开此页面，使用和手机相同的 ChatGPT 账号。</p>
-  <article><div class="line"><b>Codex</b><span id="codex-badge">等待连接</span></div><div id="codex-text">通过本机 Codex CLI 查询订阅额度。</div></article>
-  <article><div class="line"><b>Google AI · Antigravity</b><span id="gemini-badge">等待连接</span></div><div id="gemini-text">通过本机 Antigravity CLI 查询各模型组额度。</div></article>
+  <article><div class="line"><b>Codex</b><span id="codex-badge">等待连接</span></div><div id="codex-text">通过本机 Codex CLI 查询订阅额度。</div><details id="codex-models"></details></article>
+  <article><div class="line"><b>Google AI · Antigravity</b><span id="gemini-badge">等待连接</span></div><div id="gemini-text">通过本机 Antigravity CLI 查询各模型组额度。</div><details id="gemini-models"></details></article>
   <div class="buttons"><button id="pair" hidden>连接这台电脑</button><button id="sync" hidden>立即同步</button><button id="stop" class="secondary" hidden>断开连接</button></div>
   <p id="warning" role="status"></p>
-  <footer>只发送额度、重置时间和同步状态。登录信息由官方客户端保管。关闭窗口后助手留在托盘，退出助手或电脑休眠后暂停更新。</footer>
+  <p id="activity"></p><footer>额度约每分钟更新，模型约每 15 分钟检查。登录信息和对话内容留在电脑。关闭窗口后助手留在托盘，退出助手或电脑休眠后暂停更新。</footer>
 </main><script src="/desktop.js"></script></body></html>`
 
 export function desktopResponse(path:string,head=false){

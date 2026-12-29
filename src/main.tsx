@@ -7,6 +7,7 @@ import './sheets.css'
 import './live.css'
 import './mobile.css'
 import './github.css'
+import './v2.css'
 
 createRoot(document.getElementById('root')!).render(<App/>)
 

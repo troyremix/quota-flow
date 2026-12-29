@@ -81,6 +81,9 @@ const githubSettings=z.object({
 export const dataSchema=z.object({
   version:z.literal(1),
   github:githubSettings.optional(),
+  projectNotes:z.record(id,z.object({pinned:z.boolean(),next:z.string().trim().max(180)}))
+    .refine(notes=>Object.keys(notes).length<=3200).optional(),
+  dismissedSessions:z.array(z.string().regex(/^qf_auto_(codex|gemini)_[0-9a-f]{32}$/)).max(3000).optional(),
   livePlans:z.object({codex:planInfo.optional(),gemini:planInfo.optional()}).optional(),
   subs:z.array(subSchema).max(250),
   projects:z.array(projectSchema).max(2000),
@@ -104,7 +107,7 @@ export const localZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || '
 export const round=(v:number)=>Math.round(v*1e6)/1e6
 export const digit=(n:number)=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:4}).format(n)
 export const unitText=(n:number,unit:string)=>digit(n)+(unit==='%'?'%':' '+unit)
-// Keep the same precision on the dashboard, in suggestions and on calendar rows.
+// Keep the same precision on the dashboard, in reports and on calendar rows.
 export function livePercent(n:number,precise=false){
   const scale=precise?10000:10
   if(n>0&&n<1/scale)return '<'+1/scale+'%'

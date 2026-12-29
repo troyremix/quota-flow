@@ -1,5 +1,5 @@
 import {useState,type ReactNode} from 'react'
-import {Archive, Bell, CalendarPlus, Check, ChevronRight, CircleHelp, ClipboardPaste, Clock3, CloudCheck, CreditCard, Database, Download, FileJson, FolderKanban, GitBranch, Home, MessageSquareText, Monitor, Plus, RefreshCw, RotateCcw, Settings2, Share, Smartphone, Sparkles, SquareStack, Upload, UserRound, type LucideIcon} from 'lucide-react'
+import {Archive, Bell, CalendarPlus, Check, ChevronRight, CircleHelp, ClipboardPaste, Clock3, CloudCheck, CreditCard, Database, Download, FileJson, FolderKanban, GitBranch, Globe, Home, MessageSquareText, Monitor, Plus, RefreshCw, RotateCcw, Settings2, Share, Smartphone, Sparkles, SquareStack, Upload, UserRound, type LucideIcon} from 'lucide-react'
 import {useApp,type Modal} from '../context'
 import {countdown,dateStamp,shortDate,startOfDay} from '../core/quota'
 import {backupFile,download,privateSync,readBackup} from '../core/storage'
@@ -74,7 +74,7 @@ function Sync(){
       </div>
       <div className="prose">{privateSync?<><p>个人空间通过当前登录账号同步。打开应用或切换回前台时会检查更新，网络中断时可继续记录。</p><p>不同设备同时编辑时，可以先导出本机备份，再选择要保留的版本。</p></>:
         <><p>此版本把数据存入当前浏览器或主屏应用的本地数据库。不同设备不会自动共享。清除站点数据或移除主屏应用可能导致记录丢失。</p>
-          <p>建议先添加到主屏幕，再开始记录。若要更换设备，请在原设备导出备份，传至新设备后在同一空间恢复。</p></>}
+          <p>添加到主屏幕后即可独立启动。若要更换设备，请在原设备导出备份，传至新设备后在同一空间恢复。</p></>}
         {space==='demo'&&<p>示例空间始终只保存在本机。</p>}</div>
       <button className="btn secondary" onClick={()=>open({type:'backup'})}><Archive size={17}/>备份与迁移</button>
       {privateSync&&(status==='conflict'?<><button className="btn primary" onClick={()=>set('local')}>保留本机版本</button><button className="btn secondary" onClick={()=>set('remote')}>使用云端版本</button></>:<button disabled={status==='syncing'} className="btn primary" onClick={()=>sync()}>检查同步</button>)}
@@ -88,7 +88,7 @@ function calendarFile(events:ResetEvent[]){
 }
 
 function Resets({alerts}:{alerts:boolean}){
-  const {stats,open,now,data,links,live}=useApp()
+  const {stats,open,now,data,links,live,space}=useApp()
   const windows=alerts?stats.warning:stats.planned.filter(w=>w.next!==null)
   const since=startOfDay(now)
   const today=data.changes.filter(c=>!links.has(c.subId)&&c.count>0&&c.at>=since)
@@ -103,11 +103,16 @@ function Resets({alerts}:{alerts:boolean}){
           </button>
           {!alerts&&w.next&&<button className="icon-btn" title="添加到日历" aria-label={'导出 '+w.sub.name+' 重置日历'} onClick={()=>calendarFile([{name:w.sub.name+' '+w.name,at:w.next!,id:w.id}])}><CalendarPlus size={19}/></button>}
         </div>)}
-      </div>:<Empty compact title={alerts?'暂无需要注意的额度':'没有安排重置时间'} icon={alerts?Bell:Clock3}/>}
+      </div>:<Empty compact title={alerts?'暂无符合条件的额度':'没有安排重置时间'} icon={alerts?Bell:Clock3}/>}
       {!alerts&&windows.length>1&&<button className="btn secondary" onClick={()=>calendarFile(windows.map(w=>({
         name:w.sub.name+' '+w.name,at:w.next!,id:w.id
       })))}><CalendarPlus size={17}/>导出全部日历提醒</button>}
       {!alerts&&windows.length>0&&<p className="hint">每项导出下一次重置。导入系统日历后提前 30 分钟提醒，时间不足时改为提前 5 分钟、1 分钟或到点提醒。</p>}
+      {alerts&&privateSync&&space==='personal'&&<div className="setting-list">
+        <Line icon={Bell} title="系统通知" detail="重置、额度与新增模型" click={()=>open({type:'push'})}/>
+        {stats.linked.map(l=><Line key={l.provider} icon={SquareStack} title={(l.provider==='codex'?'Codex':'Antigravity')+' 可选模型'} click={()=>open({type:'models',provider:l.provider})}/>)}
+        <Line icon={Globe} title="官方模型动态" click={()=>open({type:'news'})}/>
+      </div>}
       {alerts&&<button className="btn secondary" onClick={()=>open({type:'stats'})}>查看全部重置时间</button>}
       {!alerts&&stats.today>0&&<div><h3>今天已重置 · {stats.today} 次</h3>
         <div className="change-log">{stats.todayEvents.map(e=>{
@@ -124,7 +129,7 @@ function Guide({title,children}:{title:string;children:ReactNode}){
 }
 
 export function Auxiliary({type}:{type:Modal['type']}){
-  const {data,myData,space,open,select,stats,status,live,links}=useApp()
+  const {data,myData,space,open,select,stats,status,live}=useApp()
   switch(type){
     case 'install':return <Guide title="添加到主屏幕">
       <h3><Smartphone size={20}/>iPhone 和 iPad</h3>
@@ -133,13 +138,6 @@ export function Auxiliary({type}:{type:Modal['type']}){
       <h3><Home size={20}/>电脑</h3>
       <p>使用 Chrome 或 Edge 打开网页，选择地址栏或浏览器菜单中的「安装 QuotaFlow」。macOS Safari 可选择「文件 → 添加到程序坞」。</p>
       <p>安装后请保持联网完整打开一次，便于缓存离线所需文件。不同浏览器和主屏应用的本机数据可能独立，迁移前请先导出备份。</p>
-    </Guide>
-    case 'average':return <Guide title="平均剩余额度">
-      <p>按各订阅的有效剩余比例等权计算，已耗尽的订阅计为 0%。暂停的订阅不参与计算。</p>
-      {links.size>0&&<p>自动同步只按首页主模型组计算。过期、查询失败、平台限制使用或只有次数的读数不参与平均值。</p>}
-      <p>同一订阅同时有多项限制时，取剩余比例最低的一项。例如，5 小时还剩 60%，每周还剩 20%，则按 20% 计算。</p>
-      <p>列表中的倒计时对应最早重置的一项。所有周期的详细用量和重置时间可在订阅详情里查看。</p>
-      {stats.active.map(v=><div key={v.sub.id} className="form-between"><span>{v.sub.name} · {v.primary.q.title}</span><strong>{links.has(v.sub.id)?livePercent(v.remaining):displayPercent(v.remaining)}</strong></div>)}
     </Guide>
     case 'usageHelp':return <Guide title="额度的数据来源">
       <h3>自动同步</h3><p>Windows 助手通过官方工具查询 Codex 和 Google AI（Antigravity）的实际额度，每个模型组单独显示。</p>
@@ -177,12 +175,14 @@ export function Auxiliary({type}:{type:Modal['type']}){
         <Line icon={FileJson} title="备份与迁移" detail="导出、分享或恢复 JSON 文件" click={()=>open({type:'backup'})}/>
       </div>
       <div className="setting-list">
+        {privateSync&&space==='personal'&&<Line icon={Bell} title="系统通知" detail="额度、重置和新增模型" click={()=>open({type:'push'})}/>}
+        <Line icon={Globe} title="官方模型动态" click={()=>open({type:'news'})}/>
         <Line icon={Smartphone} title="添加到主屏幕" click={()=>open({type:'install'})}/>
         <Line icon={Clock3} title="重置日程" detail="查看重置时间或导出日历提醒" click={()=>open({type:'stats'})}/>
         {!!data.subs.length&&stats.manual.some(v=>!v.sub.paused)&&<Line icon={ClipboardPaste} title="导入额度" click={()=>open({type:'editUsage',importMode:true})}/>}
         <Line icon={CircleHelp} title="额度的数据来源" click={()=>open({type:'usageHelp'})}/>
       </div>
-      <p className="hint centered">QuotaFlow · AI 额度管家</p>
+      <p className="hint centered">QuotaFlow 2.0</p>
     </div></Sheet>
   }
 }

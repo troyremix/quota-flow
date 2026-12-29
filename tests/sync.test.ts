@@ -194,38 +194,39 @@ test('only a later provider reading can confirm a reset, never a timer or duplic
   assert.equal(next.codex!.windows[1].resets,0)
 })
 
-test('the constrained main bucket determines suggestions and the mean, not a different model group',()=>{
+test('every subscription has its own primary windows and independent availability',()=>{
   const feed=acceptReport(emptyFeed(device,start),sample,start)
   const {data,links}=projectFeed(emptyLedger(),feed,start)
   const stats=dashboardStats(data,start,links,feed)
   assert.equal(stats.plans.length,2)
   assert.equal(stats.manual.length,0)
   assert.equal(stats.planned.length,4)
-  assert.equal(stats.average,4)
+  assert.equal(stats.linked[0].main?.remaining,8)
   assert.equal(stats.availableCount,1)
-  assert.equal(stats.priority.sub.provider,'codex')
-  assert.equal(stats.priority.primary.q.title,'每周')
+  assert.equal(stats.available[0].sub.provider,'codex')
+  assert.equal(stats.available[0].primary.q.title,'每周')
   assert.equal(stats.warning.length,3)
   assert.equal(stats.totalResets,0)
   assert.deepEqual(withoutReadings(data,links),emptyLedger())
 })
 
-test('failure, expiry, restricted usage and offline cache do not make a false recommendation',()=>{
+test('failure, expiry, restricted usage and offline cache do not inflate available counts',()=>{
   const feed=acceptReport(emptyFeed(device,start),sample,start)
   for(const [at,online] of [[start+60000,true],[start,false],[start+181000,true]] as const){
     const {data,links}=projectFeed(emptyLedger(),feed,at,online)
     const view=dashboardStats(data,at,links,feed)
-    assert.equal(view.average,null)
-    assert.equal(view.priority,undefined)
+    assert.equal(view.active.length,0)
+    assert.equal(view.available.length,0)
     assert.equal(view.availableCount,0)
     assert.equal(view.plans.length,2)
+    assert.equal(view.unknownCount,2)
   }
   const blocked=structuredClone(feed)
   blocked.codex!.allowed=false
   const {data,links}=projectFeed(emptyLedger(),blocked,start)
   const view=dashboardStats(data,start,links,blocked)
-  assert.equal(view.priority,undefined)
-  assert.equal(view.average,0)
+  assert.equal(view.available.length,0)
+  assert.equal(view.active[0].remaining,0)
   assert.equal(view.availableCount,0)
 })
 
@@ -235,11 +236,11 @@ test('count-only windows remain readable and usable without fabricating a rate',
   const {data,links}=projectFeed(emptyLedger(),feed,start)
   const stats=dashboardStats(data,start,links,feed)
   assert.equal(stats.availableCount,1)
-  assert.equal(stats.average,null)
+  assert.equal(stats.linked[1].main?.remaining,null)
   assert.equal(stats.planned[0].amount,14)
   assert.equal(stats.planned[0].remaining,null)
   assert.equal(stats.planned[0].next,start+60000)
-  assert.equal(stats.priority,undefined)
+  assert.equal(stats.available.length,0)
 })
 
 test('tracking a project never overwrites calibrated balances, duplicate providers or a restored backup',()=>{
@@ -355,7 +356,7 @@ test('an unused Gemini window retains the reported estimate without scheduling i
   const initial=acceptReport(emptyFeed(device,start),reading,start)
   const {data,links}=projectFeed(emptyLedger(),initial,start)
   const stats=dashboardStats(data,start,links,initial)
-  assert.equal(stats.average,84)
+  assert.deepEqual(stats.active.map(v=>v.remaining),[68,100])
   assert.deepEqual(stats.planned.filter(p=>p.next!==null).map(p=>p.sub.provider),['codex'])
   assert.equal(stats.warning.length,0)
   assert.equal(stats.availableCount,2)

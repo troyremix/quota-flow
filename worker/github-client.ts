@@ -18,8 +18,12 @@ const issue=z.object({
   milestone:z.object({number,title:z.string(),due_on:iso.nullable(),state:z.string()}).nullish(),
 })
 const commits=z.array(z.object({sha:z.string().regex(/^[a-f0-9]{7,64}$/i),commit:z.object({
-  committer:z.object({date:iso}).nullable(),
+  committer:z.object({date:iso}).nullable(),message:z.string().optional(),
 })})).max(1)
+export function commitTitle(text?:string){
+  return (text??'').trim().split(/[\r\n]/,1)[0].replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ')
+    .trim().slice(0,160).replace(/[\uD800-\uDBFF]$/,'')
+}
 const empty=():Tally=>({done:0,total:0})
 const noDetails=():GitDetails=>({issues:null,pulls:null,checklist:null,milestones:[],commits:null,commitAt:null,sha:null})
 const github='https://api.github.com'
@@ -176,7 +180,7 @@ export async function readRepositories(options:Options){
       if(e instanceof RemoteFailure&&e.status===410)Object.assign(d,workCounts([]))
       else incomplete=true
     }
-    if(!samePush||d.commits===null||before?.incomplete||before?.recent||before?.name!==p.name){
+    if(!samePush||d.commits===null||d.sha&&d.subject===undefined||before?.incomplete||before?.recent||before?.name!==p.name){
       try{
         const response=await call(root+'/commits?per_page=1')
         const list=commits.parse(await json(response))
@@ -184,10 +188,11 @@ export async function readRepositories(options:Options){
         d.commits=last?Number(last[1]):hasNext(response)?null:list.length
         d.commitAt=list[0]?.commit.committer?.date??null
         d.sha=list[0]?.sha??null
+        d.subject=commitTitle(list[0]?.commit.message)
         if(p.recent?.sha===d.sha&&p.recent?.checklist)d.checklist=p.recent.checklist
         delete p.recent
       }catch(e){
-        if(e instanceof RemoteFailure&&e.status===409){d.commits=0;d.commitAt=null;d.sha=null;delete p.recent}
+        if(e instanceof RemoteFailure&&e.status===409){d.commits=0;d.commitAt=null;d.sha=null;delete d.subject;delete p.recent}
         else incomplete=true
       }
     }

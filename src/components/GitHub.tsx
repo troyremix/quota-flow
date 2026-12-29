@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {ArrowUpRight,ChevronRight,GitCommitHorizontal,GitFork,LockKeyhole,RefreshCw,ShieldCheck} from 'lucide-react'
+import {ArrowUpRight,ChevronRight,GitCommitHorizontal,GitFork,Pin,LockKeyhole,RefreshCw,ShieldCheck} from 'lucide-react'
 import {useApp} from '../context'
 import {gitPage,isIncluded,measurement,setGitChoice,type GitPreferences,type ProjectLink} from '../core/github'
 import {elapsed,shortDate} from '../core/quota'
@@ -48,15 +48,18 @@ export function GitRows({items}:{items:ProjectLink[]}){
       const activity=item.recent?.commitAt||item.details?.commitAt||item.pushedAt||item.updatedAt
       const commits=item.details?.commits
       const count=sessions.get(p.id)
+      const focus=data.projectNotes?.[p.id]
+      const subject=(item.recent??item.details)?.subject
       return <div className="git-row" key={p.id}>
         <button className="git-open" onClick={()=>open({type:'projectView',id:p.id})}>
-          <span className="git-name"><strong>{p.name}</strong>
+          <span className="git-name">{focus?.pinned&&<Pin size={13} aria-label="已置顶"/>}<strong>{p.name}</strong>
             {item.private&&<LockKeyhole size={14} aria-label="私有"/>}
             {item.fork&&<GitFork size={14} aria-label="Fork"/>}
             {item.archived&&<small>已归档</small>}
           </span>
           <small>{item.board?'项目看板':item.recent?item.recent.after?'新提交 '+item.recent.after+' 次':'有新提交':commits!=null?commits+' 次提交':'代码仓库'}{count?' · '+count+' 次会话':''}
             <span className="git-when"> · {shortDate(activity,now)}</span>{item.incomplete?' · 待更新':''}</small>
+          {(focus?.next||subject)&&<small className="git-subject">{focus?.next?'下一步 · '+focus.next:subject}</small>}
         </button>
         <span className="git-cell">{shortDate(activity,now)}</span>
         <span className="git-cell">{item.board||!item.details?.issues?.total?'—':item.details.issues.done+' / '+item.details.issues.total}</span>
@@ -94,6 +97,7 @@ export function GitDetailsView({link}:{link:ProjectLink}){
       <p>{reasons(link)}</p>
     </section>
     <a className="git-link" href={path} target="_blank" rel="noreferrer"><GitMark size={28}/><span>{item.name}{item.private?' · 私有':''}</span><ArrowUpRight size={16}/></a>
+    {!item.board&&latest?.subject&&<p className="latest-commit"><small>最近提交</small>{latest.subject}</p>}
     {!item.board&&<dl>
       <div><dt>{item.recent?'上次统计的提交数':'默认分支提交'}</dt><dd>{d?.commits??'—'}</dd></div>
       {item.recent?.after&&<div><dt>之后的新提交</dt><dd>{item.recent.after} 次</dd></div>}

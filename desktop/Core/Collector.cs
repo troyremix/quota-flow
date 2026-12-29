@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 
 namespace QuotaFlow
 {
-    internal static class Collector
+    internal static partial class Collector
     {
         const int MaxBytes = 1024 * 1024;
         public static async Task<Reading> Read(string path, bool codex, int timeoutMs = 25000)
@@ -104,7 +104,7 @@ namespace QuotaFlow
             // Explicit BOM-free UTF-8 avoids using the user's Windows console code page.
             var input = new StreamWriter(p.StandardInput.BaseStream,new UTF8Encoding(false),1024,true);
             input.AutoFlush = true;
-            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"1.1.0\"}}}").ConfigureAwait(false);
+            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"2.0.0\"}}}").ConfigureAwait(false);
             var init = await Response(p,1).ConfigureAwait(false);
             if (init?["result"] == null) return Reading.Error(Readings.Diagnostic((string)init?["error"]?["message"])??"handshake");
             await input.WriteLineAsync("{\"method\":\"initialized\"}").ConfigureAwait(false);

@@ -1,11 +1,11 @@
 import {useState} from 'react'
 import {DateTime} from 'luxon'
-import {CheckCircle2, FolderKanban, MessageSquareText, MoreHorizontal, Pencil, List, Clock3} from 'lucide-react'
+import {CheckCircle2, FolderKanban, MessageSquareText, MoreHorizontal, Pencil, Pin, List, Clock3} from 'lucide-react'
 import { useApp } from '../context'
-import {displayPercent} from '../core/schema'
 import {shortDate,timeSpent} from '../core/quota'
 import {Bar, Empty, Menu, ProjectMark, SearchField, Select} from './kit'
 import {QuotaTable,SessionList} from './Lists'
+import {fees} from '../core/report'
 import {LiveCards} from './Live'
 import {GitStrip,GitRows} from './GitHub'
 import {privateSync} from '../core/storage'
@@ -15,29 +15,27 @@ function Tabs({items,current,set}:{items:[string,string][];current:string;set:(s
 }
 
 export function Subscriptions(){
-  const {stats}=useApp()
+  const {stats,open}=useApp()
   const [filter,setFilter]=useState('all')
   const [query,setQuery]=useState('')
-  const linked=stats.linked.filter(l=>filter!=='paused'&&(l.sub.name+' '+l.sub.plan+' '+l.provider).toLowerCase().includes(query.toLowerCase().trim()))
+  const linked=stats.linked.filter(l=>filter!=='paused'&&(l.sub.name+(l.provider==='gemini'?' Antigravity ':' ')+' '+l.sub.plan+' '+l.provider).toLowerCase().includes(query.toLowerCase().trim()))
   const items=stats.manual.filter(v=>(filter==='all'||(filter==='active'&&!v.sub.paused)||(filter==='paused'&&v.sub.paused))&&
     (v.sub.name+' '+v.sub.plan).toLowerCase().includes(query.toLowerCase().trim()))
-  const totals:Record<string,number>={}
-  for(const sub of stats.plans){
-    if(sub.price===null)continue
-    totals[sub.currency]=(totals[sub.currency]||0)+sub.price/(sub.billing==='year'?12:1)
-  }
-  const prices=Object.entries(totals).map(([code,n])=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:code,currencyDisplay:'narrowSymbol'}).format(n)+' '+code).join(' + ')
+  const prices=fees(stats.plans)
   return <>
-    <div className="statline card">
-      <div><small>使用中</small><strong>{stats.plans.length} <i>个订阅</i></strong></div>
-      <div><small>平均剩余</small><strong>{stats.average===null?'—':displayPercent(stats.average)}</strong></div>
-      <div><small>累计重置</small><strong>{stats.totalResets} <i>次</i></strong></div>
-      <div><small>折合月费 · 已填价格</small><strong className="amount">{prices||'未填写'}</strong></div>
-    </div>
-    <div className="page-controls"><Tabs items={[[ 'all','全部'],['active','使用中'],['paused','已暂停']]} current={filter} set={setFilter}/>
+    <div className={'page-controls'+(!stats.manual.length?' only-live':'')}>{stats.manual.length>0&&<Tabs items={[[ 'all','全部'],['active','使用中'],['paused','已暂停']]} current={filter} set={setFilter}/>}
       <SearchField value={query} onChange={setQuery} placeholder="搜索订阅或套餐"/></div>
     <LiveCards links={linked}/>
     {(!linked.length||items.length>0)&&<QuotaTable items={items} full/>}
+    <section className="card cost-summary">
+    <div className="statline">
+      <div><small>使用中</small><strong>{stats.plans.length} <i>个订阅</i></strong></div>
+      <div><small>{stats.unknownCount?'待更新':'可用订阅'}</small><strong>{stats.unknownCount||stats.availableCount} <i>个</i></strong></div>
+      <div><small>累计重置</small><strong>{stats.totalResets} <i>次</i></strong></div>
+      <div><small>折合月费 · 已填价格</small><strong className="amount">{prices||'未填写'}</strong></div>
+    </div>
+      <button className="report-link" onClick={()=>open({type:'report'})}>用量报告与费用明细<span>7 天 / 30 天</span></button>
+    </section>
   </>
 }
 
@@ -49,7 +47,7 @@ export function Projects(){
   const list=data.projects.filter(p=>{
     const link=projectLinks.get(p.id)
     const bucket=link?.value===null?'pending':p.progress===100?'done':'open'
-    return (filter==='all'||bucket===filter)&&[p.name,p.description,link?.item.name].join(' ').toLowerCase().includes(query.toLowerCase().trim())
+    return (filter==='all'||bucket===filter)&&[p.name,p.description,link?.item.name,data.projectNotes?.[p.id]?.next,(link?.item.recent??link?.item.details)?.subject].join(' ').toLowerCase().includes(query.toLowerCase().trim())
   })
   const repos=list.flatMap(p=>projectLinks.get(p.id)??[])
   const local=list.filter(p=>!projectLinks.has(p.id))
@@ -68,8 +66,8 @@ export function Projects(){
       return <div className={'card project-tile tone-'+p.color} key={p.id}>
         <button className="project-open" onClick={()=>open({type:'projectView',id:p.id})}>
           <ProjectMark item={p} size={46}/>
-          <h2>{p.name}</h2>
-          <p>{p.description||'尚未填写项目简介'}</p>
+          <h2>{data.projectNotes?.[p.id]?.pinned&&<Pin size={14} aria-label="已置顶"/>}{p.name}</h2>
+          <p>{data.projectNotes?.[p.id]?.next?'下一步 · '+data.projectNotes[p.id].next:p.description||'尚未填写项目简介'}</p>
           <div className="tile-progress"><span>{p.progress===100?<><CheckCircle2 size={16}/>已完成</>:'项目进度'}</span><strong>{p.progress}%</strong></div>
           <Bar label={p.name+'的进度'} value={p.progress}/>
           <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次</span>
@@ -86,7 +84,8 @@ export function Projects(){
 }
 
 export function Sessions(){
-  const {route,go,data,open,stats,now}=useApp()
+  const {route,go,data,open,stats,now,live,space}=useApp()
+  const info=space==='personal'?live.feed?.insights:null
   const [sub,setSub]=useState(route.subId||'')
   const [project,setProject]=useState(route.projectId||'')
   const [query,setQuery]=useState('')
@@ -122,8 +121,10 @@ export function Sessions(){
         </Select>
       </div>
     </div>
+    {info?.assistant===2&&<button className="auto-session" onClick={()=>open({type:'live'})}>
+      {info.auto?<>自动记录 · {info.codex.activityError||info.gemini.activityError?'部分读取失败':info.codex.activityAt||info.gemini.activityAt?'最近更新于 '+shortDate(Math.max(info.codex.activityAt,info.gemini.activityAt),now):'等待检测'}</>:'自动记录已关闭 · 可在 Windows 托盘开启'}</button>}
     <section className="card session-card">
-      <div className="card-title"><h2>{list.length} 次会话 <small>共 {timeSpent(label)}</small></h2>
+      <div className="card-title"><h2>{list.length} 次会话 {label>0&&<small>已记录 {timeSpent(label)}</small>}</h2>
         {filtered&&<button className="text-btn" onClick={clear}>清除筛选</button>}</div>
       {list.length?<SessionList sessions={list.slice(0,limit)}/>:<Empty title={filtered?'未找到符合条件的会话':'还没有会话'} icon={MessageSquareText}
         action={!filtered?()=>open({type:stats.plans.length?'session':'subscription'}):undefined} label={stats.plans.length?'记录会话':'添加订阅'}/>}

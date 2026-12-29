@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 
 namespace QuotaFlow
 {
-    // The only object sent to the private site. Never serialize provider JSON,
+    // Quota fields sent to the private site. Never serialize provider JSON,
     // account IDs, local paths, messages, error details, or the login session.
     internal sealed class Window
     {

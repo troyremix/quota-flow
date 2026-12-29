@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {insightSchema} from './telemetry'
 
 import {providersLive} from './liveLabels'
 export * from './liveLabels'
@@ -27,6 +28,7 @@ export const reportSchema=z.strictObject({
 const storedWindow=windowSchema.extend({resets:z.number().int().nonnegative()})
 const snapshot=z.strictObject({...readingShape,windows:z.array(storedWindow).max(24),at:epoch})
 export const feedSchema=z.strictObject({
+  insights:insightSchema.optional(),
   device:deviceSchema,pairedAt:epoch,receivedAt:epoch,requestedAt:epoch,
   codex:snapshot.nullable(),gemini:snapshot.nullable(),
   events:z.array(z.strictObject({provider:z.enum(providersLive),group,id:slot,at:epoch,before:z.number().min(0).max(100).nullable()})).max(250),

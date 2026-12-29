@@ -3,6 +3,7 @@ import { ArrowDownWideNarrow, Bot, Box, Check, ChevronDown, ChevronLeft, CircleA
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import openai from '@lobehub/icons-static-svg/icons/openai.svg'
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg'
+import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg'
 import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg'
 import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg'
@@ -20,8 +21,8 @@ import zhipu from '@lobehub/icons-static-svg/icons/zhipu-color.svg'
 import type {Project,Provider} from '../core/schema'
 import {useApp} from '../context'
 
-const icons={claude,chatgpt:openai,codex,gemini,cursor,copilot,deepseek,kimi,perplexity,grok,qwen,doubao,opencode,windsurf,trae,mistral,zhipu}
-export function Logo({provider,size=42}:{provider:Provider;size?:number}){
+const icons={antigravity,claude,chatgpt:openai,codex,gemini,cursor,copilot,deepseek,kimi,perplexity,grok,qwen,doubao,opencode,windsurf,trae,mistral,zhipu}
+export function Logo({provider,size=42}:{provider:Provider|'antigravity';size?:number}){
   return <span aria-hidden className={'logo logo-'+provider} style={{'--sz':size+'px'} as CSSProperties}>
     {provider==='custom'?<Bot size={size*.63}/>:<img src={icons[provider]} alt=""/>}
   </span>
@@ -97,8 +98,8 @@ export function ErrorLine({text}:{text?:string}){
   return text?<div role="alert" className="error-line"><CircleAlert size={17}/><span>{text}</span></div>:null
 }
 
-export function Sheet({title,children,foot,subtitle,back,wide=false,onCancel}:{
-  title:string;children:ReactNode;foot?:ReactNode;subtitle?:ReactNode;back?:boolean;wide?:boolean;onCancel?:()=>void
+export function Sheet({title,icon,children,foot,subtitle,back,wide=false,onCancel}:{
+  title:string;icon?:ReactNode;children:ReactNode;foot?:ReactNode;subtitle?:ReactNode;back?:boolean;wide?:boolean;onCancel?:()=>void
 }){
   const app=useApp()
   const ref=useRef<HTMLDialogElement>(null)
@@ -123,7 +124,7 @@ export function Sheet({title,children,foot,subtitle,back,wide=false,onCancel}:{
     <div className="sheet-inner">
       <div className="sheet-head">
         {back&&<button className="icon-btn back" type="button" onClick={app.back} aria-label="返回"><ChevronLeft size={22}/></button>}
-        <div><h2 id={id} tabIndex={-1}>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>
+        {icon}<div><h2 id={id} tabIndex={-1}>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>
         <button className="icon-btn close" type="button" aria-label="关闭" onClick={dismiss}><X size={20}/></button>
       </div>
       <div className="sheet-body">{children}</div>

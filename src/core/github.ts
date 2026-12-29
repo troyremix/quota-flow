@@ -10,7 +10,7 @@ export const repositoryDetails=z.object({
   issues:tally.nullable(),pulls:z.object({open:count,merged:count,total:count}).nullable(),
   milestones:z.array(z.object({number:count.positive(),title:z.string().max(140),counts:tally,due:count.nullable()})).max(25),
   checklist:tally.nullable(),
-  commits:count.nullable(),commitAt:count.nullable(),sha:z.string().regex(/^[a-f0-9]{7,64}$/i).nullable(),
+  subject:z.string().max(160).optional(),commits:count.nullable(),commitAt:count.nullable(),sha:z.string().regex(/^[a-f0-9]{7,64}$/i).nullable(),
 })
 export type GitDetails=z.infer<typeof repositoryDetails>
 export const gitProject=z.object({
@@ -19,7 +19,7 @@ export const gitProject=z.object({
   archived:z.boolean(),fork:z.boolean(),updatedAt:count,pushedAt:count,
   board:count.positive().nullable(),details:repositoryDetails.nullable(),
   sampledAt:count,incomplete:z.boolean(),openCount:count.optional(),
-  recent:z.object({sha:z.string().regex(/^[a-f0-9]{40}$/),commitAt:count,after:count.nullable(),checklist:tally.optional()}).optional(),
+  recent:z.object({subject:z.string().max(160).optional(),sha:z.string().regex(/^[a-f0-9]{40}$/),commitAt:count,after:count.nullable(),checklist:tally.optional()}).optional(),
 }).refine(p=>p.board===null?p.id.startsWith('gh_r_')&&repoName.safeParse(p.name).success:p.id.startsWith('gh_b_'))
 export type GitProject=z.infer<typeof gitProject>
 export const gitCatalog=z.object({
@@ -59,10 +59,23 @@ export type ProjectLinks=Map<string,ProjectLink>
 export function isIncluded(item:GitProject,pref:GitPreferences){
   return !pref.choices?.[item.id]?.hidden&&(!item.fork||pref.forks)&&(!item.archived||pref.archived)
 }
+export function projectOrder(ledger:Ledger,projects:Project[]){
+  const pins=ledger.projectNotes
+  const recent=new Map<string,number>()
+  for(const s of ledger.sessions)if(s.projectId)recent.set(s.projectId,Math.max(recent.get(s.projectId)??0,s.at))
+  const time=(p:Project)=>Math.max(p.updatedAt,recent.get(p.id)??0)
+  return [...projects].sort((a,b)=>Number(!!pins?.[b.id]?.pinned)-Number(!!pins?.[a.id]?.pinned)||time(b)-time(a))
+}
+export function setProjectNote(ledger:Ledger,id:string,pinned:boolean,next:string){
+  const projectNotes={...ledger.projectNotes}
+  if(pinned||next.trim())projectNotes[id]={pinned,next:next.trim()}
+  else delete projectNotes[id]
+  return {...ledger,projectNotes}
+}
 export function projectGithub(ledger:Ledger,catalog:GitCatalog|null){
   const links:ProjectLinks=new Map()
   const prefs=ledger.github??{}
-  if(!catalog||prefs.paused)return {data:ledger,projectLinks:links}
+  if(!catalog||prefs.paused)return {data:{...ledger,projects:projectOrder(ledger,ledger.projects)},projectLinks:links}
   const generated:Project[]=[]
   const locals=new Map(ledger.projects.map(p=>[p.id,p]))
   for(const item of catalog.projects){
@@ -82,15 +95,17 @@ export function projectGithub(ledger:Ledger,catalog:GitCatalog|null){
     links.set(id,{item,source,choice,project,...metric})
     generated.push(project)
   }
-  const projects=ledger.projects.filter(p=>!links.has(p.id)).concat(generated)
-    .sort((a,b)=>b.updatedAt-a.updatedAt)
+  const projects=projectOrder(ledger,ledger.projects.filter(p=>!links.has(p.id)).concat(generated))
   return {data:{...ledger,projects},projectLinks:links}
 }
 
 export function setGitChoice(ledger:Ledger,id:string,choice:GitChoice){
   const choices={...ledger.github?.choices,[id]:choice}
   if(!Object.values(choice).some(v=>v!==undefined&&v!==false))delete choices[id]
-  return {...ledger,github:{...ledger.github,choices}}
+  const target=choice.localId
+  const from=ledger.projectNotes?.[id]
+  const next=target&&from&&!ledger.projectNotes?.[target]?setProjectNote(ledger,target,from.pinned,from.next):ledger
+  return {...next,github:{...ledger.github,choices}}
 }
 
 // Strip virtual rows when saving an unrelated change. A progress update

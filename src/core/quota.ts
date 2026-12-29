@@ -1,5 +1,5 @@
 import {DateTime} from 'luxon'
-import {localZone, round, uid, digit, unitText, type Ledger, type Quota, type Change, type Session, type Period, type Subscription} from './schema'
+import {localZone, round, uid, type Ledger, type Quota, type Change, type Session, type Period, type Subscription} from './schema'
 
 export const HOUR=3_600_000
 export const periodLabels:Record<Period,string>={
@@ -129,25 +129,6 @@ export function getView(q:Quota,sessions:Session[]){
   const left=Math.max(0,round(q.cap-used))
   return {q,used,left,ratio:Math.min(100,100*used/q.cap),remaining:left*100/q.cap}
 }
-// Each window is budgeted in its own units. A weekly percentage is not
-// interchangeable with a short-window percentage or a request count.
-export function pace(view:ReturnType<typeof getView>,now:number){
-  const {q,left}=view
-  if(q.next===null || q.next<=now || left<=0)return ''
-  const hours=(q.next-now)/HOUR
-  const unit=q.unit==='%'?'个百分点':q.unit
-  if(hours<=1)return '重置前还可用 '+unitText(left,q.unit)
-  const daily=hours>=24
-  const rate=left/(daily?hours/24:hours)
-  const interval=daily?'天':'小时'
-  if(['次','条','tokens'].includes(unit) && Number.isInteger(left)){
-    if(rate<1)return '按剩余时间均分，约每 '+digit(Math.round(10/rate)/10)+' '+interval+'可用 1 '+unit
-    if(!Number.isInteger(rate))return '按剩余时间均分，每'+interval+'约 '+digit(Math.floor(rate))+'–'+digit(Math.ceil(rate))+' '+unit
-  }
-  const amount=rate<0.01?'不到 0.01':'约 '+digit(Math.round(rate*100)/100)
-  return '按剩余时间均分，每'+interval+amount+' '+unit
-}
-
 export function lastUpdate(q:Quota,sessions:Session[]){
   return sessions.reduce((at,s)=>s.at>at && s.amounts.some(a=>a.id===q.id && a.unit===q.unit && a.amount>0)?s.at:at,Math.max(q.measuredAt,q.cycleStart))
 }
@@ -172,14 +153,9 @@ export function analyze(data:Ledger,now:number){
   const views=data.subs.map(s=>overview(s,grouped.get(s.id)??[]))
   const active=views.filter(v=>!v.sub.paused)
   const available=active.filter(v=>v.primary.left>0)
-  const priority=[...available].sort((a,b)=>
-    Number(!!a.constrained)-Number(!!b.constrained)||
-    (a.nearest.q.next??Infinity)-(b.nearest.q.next??Infinity)||b.remaining-a.remaining
-  )[0]
-  const average=active.length?active.reduce((sum,v)=>sum+v.remaining,0)/active.length:null
   const today=resetsSince(data.changes,startOfDay(now))
   const warning=active.filter(v=>v.remaining<=15 || (v.nearest.q.next!==null&&v.nearest.q.next-now<=2*HOUR))
-  return {views,active,available,priority,average,today,warning}
+  return {views,active,available,today,warning}
 }
 export function replaceSubscription(data:Ledger,sub:Subscription,changes:Change[]=[]):Ledger{
   const exists=data.subs.some(s=>s.id===sub.id)

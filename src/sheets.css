@@ -141,7 +141,6 @@ h3+.hint,.form-between+.hint{margin-top:5px}
 @keyframes sheet-in{from{opacity:0;transform:translateY(10px) scale(.99)}}
 @media(hover:hover){.setting-line:hover,.brand-picker button:hover,.icon-choices button:hover{background:var(--hover)}}
 
-.quota-detail .plan-line{background:var(--surface);color:var(--dim);padding:10px 14px;border-radius:10px;line-height:1.5}
 .countdown small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media(max-width:743px){.countdown small{max-width:min(125px,34vw)}}
 
@@ -155,7 +154,6 @@ h3+.hint,.form-between+.hint{margin-top:5px}
 .sheet .reset-line .setting-line{padding-inline:0}
 .sheet .setting-line>svg{color:var(--muted)}
 .sheet .setting-line>svg.selected{color:var(--blue)}
-.sheet .detail-lane .pace-note{padding:0;background:none}
 .sheet .icon-btn:focus-visible{outline-offset:1px}
 .sheet-body>:last-child{margin-bottom:0}
 .icon-choices.colors i{box-shadow:inset 0 0 0 1px #0000000d}

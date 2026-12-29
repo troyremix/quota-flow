@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 8.0.x
-      - name: Test protocol, parsers and privacy
+      - name: Test quotas, model discovery, optional session metadata and privacy
         run: |
           dotnet restore desktop/Tests --locked-mode
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -129,6 +129,6 @@ jobs:
           sha256sum -c QuotaFlowSetup.exe.sha256
           tag="windows-${GITHUB_SHA:0:10}"
           if gh release view "$tag" > /dev/null 2>&1; then exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --title "QuotaFlow · Windows 同步助手 (${GITHUB_SHA:0:7})" \
-            --notes 'Windows 10 / 11 x64。先在系统托盘退出旧助手，运行 QuotaFlowSetup.exe，选择「是」可检查并按需补齐官方工具。会保留现有配对。也可使用 ZIP 便携版。登录只需在官方客户端完成。未进行商业代码签名，附 SHA-256 校验文件。' \
+          gh release create "$tag" --target "$GITHUB_SHA" --title "QuotaFlow · Windows 同步助手 2.0 (${GITHUB_SHA:0:7})" \
+            --notes 'Windows 10 / 11 x64。新增 Codex 和 Antigravity 可选模型检测，约每 15 分钟更新。右键系统托盘可立即检测，或选择开启自动记录会话。默认不读取会话，开启后仅同步匿名编号和最后活动时间。升级时先从托盘退出旧助手，运行 QuotaFlowSetup.exe，选「是」按需检查官方工具，已有配对会保留。也可使用 ZIP 便携版。此版本无商业代码签名，附 SHA-256 校验文件。' \
             QuotaFlow-Windows-x64.zip QuotaFlow-Windows-x64.zip.sha256 QuotaFlowSetup.exe QuotaFlowSetup.exe.sha256

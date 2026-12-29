@@ -1,3 +1,5 @@
+import {newsAPI} from './announcements'
+import {notifySample,pushAPI,type PushEnv} from './push'
 import {ledgerAPI} from './api'
 import {githubAPI} from './github'
 import {githubRegistration,type GitEnv} from './github-app'
@@ -7,7 +9,7 @@ import {frontend,type Release} from './release'
 
 declare const EMBEDDED:Release
 export default {
-  async fetch(request:Request,env:GitEnv){
+  async fetch(request:Request,env:GitEnv & PushEnv,ctx?:{waitUntil(task:Promise<unknown>):void}){
     const url=new URL(request.url)
     if(url.pathname==='/api/github'||url.pathname==='/api/github/public'||['/github/connect','/github/manifest','/github/installed'].includes(url.pathname)){
       try{
@@ -16,8 +18,15 @@ export default {
         return Response.json({error:'GitHub temporarily unavailable'},{status:e instanceof SyntaxError?400:503,headers:{'Cache-Control':'private, no-store'}})
       }
     }
-    if(url.pathname==='/api/ledger'||url.pathname==='/api/live'){
-      try{return url.pathname==='/api/live'?await liveAPI(request,env.DB):await ledgerAPI(request,env.DB)}
+    if(['/api/ledger','/api/live','/api/model-news','/api/push'].includes(url.pathname)){
+      try{
+        if(url.pathname==='/api/model-news')return await newsAPI(request,env.DB)
+        if(url.pathname==='/api/push')return await pushAPI(request,env.DB,env)
+        if(url.pathname==='/api/live')return await liveAPI(request,env.DB,Date.now(),(owner,before,after)=>{
+          ctx?.waitUntil(notifySample(env.DB,env,url.origin,owner,before,after).catch(()=>{}))
+        })
+        return await ledgerAPI(request,env.DB)
+      }
       catch(e){
         const status=e instanceof SyntaxError?400:503
         return Response.json({error:status===400?'Malformed JSON':'Sync temporarily unavailable'},{status,headers:{'Cache-Control':'private, no-store'}})

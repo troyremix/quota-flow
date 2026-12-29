@@ -1,5 +1,6 @@
 import {createContext,useContext} from 'react'
 import type {Project,Ledger,Session,Subscription} from './core/schema'
+import type {LiveProvider} from './core/live'
 import type {Space} from './core/storage'
 import type {dashboardStats,Links} from './core/projection'
 import type {LiveState} from './core/useLive'
@@ -19,7 +20,11 @@ export type Modal=
   | {type:'githubEdit';id:string}
   | {type:'session';subId?:string;projectId?:string;session?:Session}
   | {type:'sessionView';id:string}
-  | {type:'live'|'settings'|'workspaces'|'notifications'|'average'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'|'historyImport'}
+  | {type:'models';provider:LiveProvider}
+  | {type:'news';provider?:LiveProvider}
+  | {type:'report';id?:string}
+  | {type:'push'}
+  | {type:'live'|'settings'|'workspaces'|'notifications'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'|'historyImport'}
 export type Controller={
   data:Ledger; base:Ledger; myData:Ledger; space:Space;now:number;stats:ReturnType<typeof dashboardStats>
   live:LiveState;links:Links;firstRun:boolean

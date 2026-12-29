@@ -82,7 +82,7 @@ namespace QuotaFlow
             BackColor=Color.FromArgb(244,247,253);
             ForeColor=Color.FromArgb(20,37,66);
             StartPosition=FormStartPosition.CenterScreen;
-            ClientSize=new Size(590,655);
+            ClientSize=new Size(600,730);
             MinimumSize=new Size(535,520);
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Controls.AddRange(new Control[]{body,locationBar,toolbar});
@@ -107,12 +107,42 @@ namespace QuotaFlow
             Resize+=(_,e)=>{if(WindowState==FormWindowState.Minimized)Hide();};
         }
 
+        readonly string activityFile=Path.Combine(Folder,"activity-opt-in-v2.txt");
+        volatile bool recordActivity;
+        readonly long[] nextModels={0,0},nextActivity={0,0};
+        void ScanNow()
+        {
+            lock(readLock){
+                previous=-15000;
+                nextModels[0]=nextModels[1]=nextActivity[0]=nextActivity[1]=0;
+            }
+            channel?.RequestRefresh();
+            bridge?.RequestRefresh();
+        }
+
         void ConfigureTray()
         {
             tray.Icon=Icon;
             tray.Text="QuotaFlow · 同步助手";
             tray.ContextMenuStrip=new ContextMenuStrip();
             tray.ContextMenuStrip.Items.Add("打开同步助手",null,(_,e)=>RestoreWindow());
+            recordActivity=File.Exists(activityFile);
+            tray.ContextMenuStrip.Items.Add("立即检测模型",null,(_,e)=>ScanNow());
+            var toggle=new ToolStripMenuItem("自动记录会话"){Checked=recordActivity};
+            toggle.Click+=(_,e)=>{
+                try{
+                    if(!recordActivity)
+                    {
+                        if(MessageBox.Show("从这台电脑的官方客户端读取近期会话列表，每个平台最多 80 条。只同步匿名编号和最后活动时间到私密版，不上传标题、正文、路径或原始编号。Antigravity 可能包含本机其他账号的会话。关闭后停止新增，已同步的记录保留。确定开启？",
+                            "自动记录会话",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                        File.WriteAllText(activityFile,"enabled");
+                    }
+                    else File.Delete(activityFile);
+                    recordActivity=toggle.Checked=!recordActivity;
+                    ScanNow();
+                }catch{MessageBox.Show("更改未能保存，请检查本机文件夹。",Text);}
+            };
+            tray.ContextMenuStrip.Items.Add(toggle);
             tray.ContextMenuStrip.Items.Add("检测并修复",null,(_,e)=>Repair(false));
             tray.ContextMenuStrip.Items.Add("退出助手",null,(_,e)=>{quitting=true;Close();});
             tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
@@ -163,12 +193,39 @@ namespace QuotaFlow
             }
             try
             {
-                var codex=Task.Run(()=>Sample(true));
-                var gemini=Task.Run(()=>Sample(false));
+                var codex=Task.Run(()=>Observe(true));
+                var gemini=Task.Run(()=>Observe(false));
                 await Task.WhenAll(codex,gemini).ConfigureAwait(false);
-                return new {type="result",device,report=new {codex=codex.Result,gemini=gemini.Result}};
+                bool enabled=recordActivity;
+                if(!enabled){codex.Result.Extra.activity=null;gemini.Result.Extra.activity=null;}
+                return new {type="result",device,
+                    report=new {codex=codex.Result.Usage,gemini=gemini.Result.Usage},
+                    extra=new {version=2,auto=enabled,codex=codex.Result.Extra,gemini=gemini.Result.Extra}};
             }
             finally{lock(readLock){busy=false;}}
+        }
+        async Task<(Reading Usage,Discovery Extra)> Observe(bool codex)
+        {
+            int i=codex?0:1;
+            var usage=await Sample(codex).ConfigureAwait(false);
+            var extra=new Discovery();
+            if(usage.status!="ok")
+            {
+                lock(readLock)nextModels[i]=0;
+                return (usage,extra);
+            }
+            bool models,sessions;
+            lock(readLock){
+                models=time.ElapsedMilliseconds>=nextModels[i];
+                sessions=recordActivity&&time.ElapsedMilliseconds>=nextActivity[i];
+            }
+            try{extra=await Collector.Discover(executables[i],codex,device,models,sessions).ConfigureAwait(false);}
+            catch{ /* A catalog failure must never suppress a valid balance. */ }
+            lock(readLock){
+                if(models)nextModels[i]=time.ElapsedMilliseconds+(extra.catalog?.status=="ok"?15:2)*60000;
+                if(sessions)nextActivity[i]=time.ElapsedMilliseconds+3*60000;
+            }
+            return (usage,extra);
         }
         readonly string[] executables=new string[2];
         readonly SemaphoreSlim[] checking={new SemaphoreSlim(1),new SemaphoreSlim(1)};
@@ -195,9 +252,7 @@ namespace QuotaFlow
                     codex=>executables[codex?0:1],
                     ()=>{
                         if(disposed)return;
-                        lock(readLock){if(!busy)previous=-15000;}
-                        channel?.RequestRefresh();
-                        bridge?.RequestRefresh();
+                        ScanNow();
                     },auto);
                 repairWindow.Show(this);
             }

@@ -1,9 +1,9 @@
 import {gitLogin,repoName,type GitCatalog,type GitProject} from '../src/core/github'
-import {bounded,taskList} from './github-client'
+import {bounded,commitTitle,taskList} from './github-client'
 
 // GitHub's public default-branch Atom feed supplies commits, not repository
 // inventory, private data, issue status or an all-time commit count. Parse only
-// its fixed IDs and timestamps. Never render feed HTML or follow a supplied URL.
+// its fixed IDs, timestamps and first-line titles. Never render feed HTML or follow a supplied URL.
 export function branchFeed(xml:string,login:string,project:GitProject){
   if(project.private||project.board||!repoName.safeParse(project.name).success||
     !gitLogin.safeParse(login).success||/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/.test(xml))return null
@@ -12,13 +12,15 @@ export function branchFeed(xml:string,login:string,project:GitProject){
   if(!head.includes('<feed xmlns="http://www.w3.org/2005/Atom"')||!xml.trimEnd().endsWith('</feed>'))return null
   const top=head.match(/<id>([^<]+)<\/id>/)?.[1]
   const ids:string[]=[]
-  let commitAt=0
+  let commitAt=0,subject=''
   for(const raw of entries.slice(0,40)){
     const entry=raw.split('</entry>')[0]
     const sha=entry.match(/<id>tag:github\.com,2008:Grit::Commit\/([a-f0-9]{40})<\/id>/)?.[1]
     if(!sha||ids.includes(sha))return null
     if(!ids.length){
       if(top!==key+sha)return null
+      const title=entry.match(/<title(?: type="text")?>([^<]{1,2048})<\/title>/)?.[1]
+      if(title)subject=commitTitle(title.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&amp;','&'))
       commitAt=Date.parse(entry.match(/<updated>([^<]+)<\/updated>/)?.[1]??'')
     }
     ids.push(sha)
@@ -26,7 +28,7 @@ export function branchFeed(xml:string,login:string,project:GitProject){
   if(!ids.length||!Number.isSafeInteger(commitAt)||commitAt<=0)return null
   const checkpoint=project.details?.sha
   const after=checkpoint?ids.indexOf(checkpoint):-1
-  return {sha:ids[0],commitAt,after:after>0?after:null}
+  return {sha:ids[0],commitAt,...(subject?{subject}:{}),after:after>0?after:null}
 }
 
 async function readActivity(login:string,p:GitProject){
@@ -42,7 +44,11 @@ async function readActivity(login:string,p:GitProject){
   const recent=branchFeed(await bounded(res,400000),login,p)
   if(!recent)return false
   // Keep the newer observation when feeds are cached out of order.
-  if(recent.sha===p.details?.sha||recent.sha===p.recent?.sha)return true
+  if(recent.sha===p.details?.sha||recent.sha===p.recent?.sha){
+    if(recent.subject&&p.details?.sha===recent.sha)p.details.subject=recent.subject
+    if(recent.subject&&p.recent?.sha===recent.sha)p.recent.subject=recent.subject
+    return true
+  }
   if(recent.commitAt<(p.recent?.commitAt??p.details?.commitAt??0))return false
   p.recent=recent
   if(p.details?.issues?.total===0){

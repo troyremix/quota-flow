@@ -47,3 +47,27 @@ self.addEventListener('fetch',event=>{
     return (await cache.match(doc?INDEX:url.href)) || fetch(request)
   })())
 })
+
+self.addEventListener('push',event=>{
+  let data
+  try{data=event.data?.json()}catch{}
+  const body=typeof data?.body==='string'?data.body.slice(0,520):'有新的额度动态。'
+  event.waitUntil(self.registration.showNotification('QuotaFlow',{
+    body,tag:typeof data?.tag==='string'?data.tag.slice(0,80):'quotaflow',
+    icon:new URL('icons/apple-touch-icon.png',ROOT).href,
+  }))
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const current=windows.find(c=>{
+      const page=new URL(c.url)
+      return page.origin===ROOT.origin&&(page.pathname===ROOT.pathname||page.pathname===new URL(INDEX).pathname)
+    })
+    if(current){
+      await current.focus()
+      current.postMessage({type:'open-notifications'})
+    }else await self.clients.openWindow(new URL('#home/notifications',ROOT).href)
+  })())
+})

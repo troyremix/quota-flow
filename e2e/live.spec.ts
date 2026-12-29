@@ -1,76 +1,10 @@
-import {test,expect,type Page,type Route} from '@playwright/test'
-import {mkdir,readFile} from 'node:fs/promises'
-import {DatabaseSync} from 'node:sqlite'
+import {test,expect} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
 import {build} from 'esbuild'
-import {ledgerAPI,type Database} from '../worker/api'
-import {liveAPI} from '../worker/live'
 import {desktopResponse} from '../worker/desktop'
-import type {QuotaReport} from '../src/core/live'
+import {button,dialog,device,readings,service,fit,capture,discover} from './live-service'
 
 test.use({serviceWorkers:'block'})
-const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
-const dialog=(page:Page)=>page.getByRole('dialog')
-const device='b'.repeat(32)
-const base=Date.now()
-function readings(at=base):QuotaReport{
-  return {
-    codex:{status:'ok',allowed:true,resetCredits:2,windows:[
-      {group:'codex',id:'primary',minutes:300,amount:null,left:82,next:at+62*60000},
-      {group:'codex',id:'secondary',minutes:10080,amount:null,left:41,next:at+51*3600000}]},
-    gemini:{status:'ok',allowed:null,resetCredits:null,windows:[
-      {group:'gemini',id:'m300',minutes:300,amount:null,left:68.5,next:at+140*60000},
-      {group:'gemini',id:'m10080',minutes:10080,amount:null,left:75,next:at+82*3600000},
-      {group:'third-party',id:'m300',minutes:300,amount:null,left:98,next:at+36*60000}]}
-  }
-}
-async function service(){
-  const sqlite=new DatabaseSync(':memory:')
-  for(const sql of ['0000_ledgers','0001_quota_feeds'])sqlite.exec(await readFile('drizzle/'+sql+'.sql','utf8'))
-  const db={prepare(query:string){
-    const stmt=sqlite.prepare(query)
-    return {bind(...args:(string|number)[]){
-      return {first:()=>stmt.get(...args)??null,run:()=>({meta:{changes:stmt.run(...args).changes}})}
-    }}
-  }} as unknown as Database
-  const origin='https://isolated.test'
-  const state={now:Date.now(),offline:false,refreshes:0}
-  const send=async (body?:unknown)=>{
-    const res=await liveAPI(new Request(origin+'/api/live',{method:body?'POST':'GET',
-      body:body?JSON.stringify(body):undefined,headers:{'oai-authenticated-user-id':'owner',Origin:origin,
-      'X-QuotaFlow':'1','Content-Type':'application/json'}}),db,state.now)
-    expect(res.ok).toBe(true)
-    return res.json()
-  }
-  const api=async (route:Route)=>{
-    if(state.offline)return route.abort()
-    const req=route.request()
-    const headers=await req.allHeaders()
-    const request=new Request(req.url(),{method:req.method(),headers:{...headers,'oai-authenticated-user-id':'owner'},body:req.postData()})
-    if(req.postData()?.includes('"action":"refresh"'))state.refreshes++
-    const res=req.url().includes('/api/live')?await liveAPI(request,db,state.now):await ledgerAPI(request,db)
-    await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()})
-  }
-  const attach=async (p:Page)=>{
-    await p.route('**/api/*',api)
-    await p.route('**/quota-flow/',async route=>{
-      const response=await route.fetch()
-      const html=await response.text()
-      await route.fulfill({response,body:html.replace('<head>','<head><meta name="quotaflow-sync" content="account">')})
-    })
-  }
-  const pair=()=>send({action:'pair',device,previous:null})
-  const push=(report:QuotaReport)=>send({action:'push',device,report})
-  return {db,sqlite,state,send,pair,push,attach}
-}
-async function fit(page:Page){
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1)
-  if(await dialog(page).count())expect(await dialog(page).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
-}
-async function capture(p:Page,label:string){
-  await mkdir('artifacts',{recursive:true})
-  await p.evaluate(()=>document.fonts.ready)
-  await p.screenshot({path:'artifacts/'+label+'.png',scale:'css',animations:'disabled'})
-}
 
 test('private data replaces the demo, separates model groups and saves sessions without debiting again',async({page},info)=>{
   const serviceApi=await service()
@@ -82,12 +16,13 @@ test('private data replaces the demo, separates model groups and saves sessions 
   await page.goto('./')
   await expect(button(page,'我的空间')).toBeVisible()
   await expect(page.locator('.live-card')).toHaveCount(2)
-  await expect(page.locator('.hero-number')).toHaveText('55%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
   await expect(page.locator('.live-codex')).toContainText('已用 18%')
   await expect(page.locator('.live-codex')).toContainText('剩余 41%')
   await expect(page.locator('.live-gemini')).toContainText('剩余 68.5%')
   await expect(page.locator('.live-gemini')).not.toContainText('98%')
-  await expect(page.locator('.advice')).toContainText('Codex')
+  await expect(page.getByText(/使用建议|优先使用|平均剩余/)).toHaveCount(0)
+  await expect(page.locator('.model-row')).toHaveCount(2)
   await fit(page)
   await capture(page,info.project.name+'-live')
   if(info.project.name==='iphone'){
@@ -108,7 +43,7 @@ test('private data replaces the demo, separates model groups and saves sessions 
   await dialog(page).getByLabel('会话标题').fill('额度同步测试')
   await button(page,'保存会话').click()
   await expect(page.locator('.session-title').first()).toContainText('额度同步测试')
-  await expect(page.locator('.hero-number')).toHaveText('55%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
   await expect.poll(()=>serviceApi.sqlite.prepare('SELECT COUNT(*) AS n FROM ledgers').get()?.n).toBe(1)
   const ledger=JSON.parse(String(serviceApi.sqlite.prepare('SELECT document FROM ledgers').get()!.document))
   expect(ledger.subs).toEqual([])
@@ -163,7 +98,7 @@ test('opening, asking for a fresh sample and resuming from offline distinguish m
   s.state.now+=5000
   await s.attach(page)
   await page.goto('./')
-  await expect(page.locator('.hero-number')).toHaveText('55%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
   s.state.now+=16000
   await button(page,'刷新额度').click()
   await expect.poll(()=>s.state.refreshes).toBe(1)
@@ -172,24 +107,25 @@ test('opening, asking for a fresh sample and resuming from offline distinguish m
   next.codex.windows[0].left=0
   next.gemini={status:'login',windows:[],allowed:null,resetCredits:null}
   await s.push(next)
-  await expect(page.locator('.hero-number')).toHaveText('0%',{timeout:10000})
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('0 可用',{timeout:10000})
+  await expect(page.locator('.hero-stats')).toContainText('1 个待更新')
   await expect(page.locator('.live-gemini')).toContainText('重新登录')
   await expect(page.locator('.live-gemini')).toContainText('上次剩余 68.5%')
   await expect(page.locator('.live-codex')).toContainText('剩余 0%')
   s.state.offline=true
   await page.reload()
   await expect(page.locator('.live-gemini')).toContainText('上次剩余')
-  await expect(page.locator('.hero-number')).toHaveText('—')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('— 可用')
   s.state.offline=false
   s.state.now+=5*60000
   await page.evaluate(()=>window.dispatchEvent(new Event('online')))
   await expect.poll(()=>s.state.refreshes).toBe(2)
   await expect(page.locator('.live-codex')).toContainText('读数已过期')
-  await expect(page.locator('.hero-number')).toHaveText('—')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('— 可用')
   s.state.now+=5000
   await s.push(readings())
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
-  await expect(page.locator('.hero-number')).toHaveText('55%',{timeout:10000})
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2',{timeout:10000})
 })
 
 test('a new private installation can connect via the real pairing page and desktop client',async({page,browser,baseURL},info)=>{
@@ -197,7 +133,7 @@ test('a new private installation can connect via the real pairing page and deskt
   await s.attach(page)
   await page.goto('./')
   await expect(button(page,'我的空间')).toBeVisible()
-  await expect(page.locator('.hero-number')).toHaveCount(0)
+  await expect(page.locator('.hero-stats strong').first()).toHaveCount(0)
   await capture(page,info.project.name+'-welcome')
   await page.locator('.setup-invite').click()
   await expect(dialog(page)).toContainText('Antigravity CLI')
@@ -215,7 +151,7 @@ test('a new private installation can connect via the real pairing page and deskt
     })
     await desktop.route('**/desktop.js',route=>route.fulfill({contentType:'text/javascript',body:js.outputFiles[0].text}))
     await desktop.route('**/icons/quota.svg',async route=>route.fulfill({contentType:'image/svg+xml',body:await readFile('public/icons/quota.svg')}))
-    await desktop.addInitScript(({device,report})=>{
+    await desktop.addInitScript(({device,report,extra})=>{
       const realNow=Date.now.bind(Date)
       let advance=0
       Date.now=()=>realNow()+advance
@@ -223,20 +159,24 @@ test('a new private installation can connect via the real pairing page and deskt
       Object.defineProperty(window,'testTick',{value:()=>{
         advance+=21000
         report.codex.windows[0].left=31
+        extra.codex.catalog!.items.push({id:'extra-model',name:'New Model',primary:false,efforts:[]})
         target.dispatchEvent(new MessageEvent('message',{data:{type:'tick',device}}))
       }})
       const webview=Object.assign(target,{postMessage:(command:string)=>{
-        const msg=command==='ready'?{device,type:'tick'}:command==='collect'?{device,type:'result',report}:null
+        const msg=command==='ready'?{device,type:'tick'}:command==='collect'?{device,type:'result',report,extra}:null
         if(msg)setTimeout(()=>target.dispatchEvent(new MessageEvent('message',{data:msg})),25)
       }})
       const obj=window as Window & {chrome?:{webview?:unknown}}
       if(!obj.chrome)Object.defineProperty(window,'chrome',{value:{}})
       Object.defineProperty(obj.chrome!,'webview',{value:webview})
-    },{device,report:readings()})
+    },{device,report:readings(),extra:discover(s.state.now)})
     await desktop.goto(new URL('/desktop',baseURL!).href)
     await button(desktop,'连接这台电脑').click()
     await expect(desktop.locator('#codex-badge')).toContainText('已同步')
     await expect(desktop.locator('#gemini-badge')).toContainText('已同步')
+    await expect(desktop.locator('#version')).toContainText('2.0')
+    await expect(desktop.locator('#gemini-models summary')).toContainText('2 款')
+    await expect(desktop.locator('#codex-models summary')).toContainText('2 款')
     if(info.project.name==='chromium')await capture(desktop,'windows-webview')
     await button(page,'检查连接').click()
     await expect(dialog(page)).toContainText('我的电脑')
@@ -249,6 +189,10 @@ test('a new private installation can connect via the real pairing page and deskt
     await desktop.evaluate(()=>(window as Window & {testTick?:()=>void}).testTick?.())
     await expect(desktop.locator('#codex-text')).toContainText('剩 31%')
     await expect(page.locator('.live-codex')).toContainText('剩余 31%',{timeout:10000})
+    await expect(page.locator('.live-codex .model-row')).toContainText('新增 1')
+    await expect(desktop.locator('#codex-models summary')).toContainText('3 款')
+    await desktop.locator('#codex-models summary').click()
+    await expect(desktop.locator('#codex-models')).toContainText('New Model · 新增')
   }finally{await desktop.close()}
 })
 
@@ -285,7 +229,7 @@ test('the last confirmed reading paints immediately while a slow wake-up request
     expect(s.state.refreshes).toBe(0)
     await expect(page.locator('.live-codex')).toContainText('剩余 82%')
     await expect(page.locator('.live-gemini')).toContainText('剩余 68.5%')
-    await expect(page.locator('.hero-number')).toHaveText('55%')
+    await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
   }finally{release()}
   await expect.poll(()=>s.state.refreshes).toBe(1)
 })
@@ -301,7 +245,7 @@ test('paired Windows failures show a repair path and recover each client indepen
   await page.goto('./')
   await expect(page.locator('.feed-status')).toContainText('读取失败')
   await expect(page.locator('.live-gemini')).toContainText('未找到')
-  await expect(page.locator('.hero-number')).toHaveText('—')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('— 可用')
   await button(page,'自动同步设置').click()
   await expect(dialog(page).getByRole('link',{name:'下载 Windows 修复版'})).toHaveAttribute('href',/QuotaFlowSetup\.exe$/)
   await fit(page)
@@ -313,11 +257,11 @@ test('paired Windows failures show a repair path and recover each client indepen
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
   await expect(page.locator('.live-codex')).toContainText('剩余 82%')
   await expect(page.locator('.live-gemini')).toContainText('无法连接额度服务')
-  await expect(page.locator('.hero-number')).toHaveText('41%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('1 可用')
   s.state.now+=9000
   await s.push(readings())
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
-  await expect(page.locator('.hero-number')).toHaveText('55%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
   await expect(page.locator('.feed-status')).toContainText('Windows 已连接')
 })
 
@@ -368,18 +312,18 @@ test('reset dates group adjacent readings cleanly across days and preserve align
   await expect(page.locator('.schedule-day').last().getByRole('button')).toHaveCount(2)
   await expect(page.locator('.timeline time')).toHaveText(['11:20','09:00','10:00'])
   await expect(page.locator('.timeline .schedule-date')).toHaveText(['今天','6/21'])
-  await expect(page.locator('.hero-number')).toHaveText('66%')
-  await expect(button(page,'平均剩余额度的计算方式')).toHaveAccessibleDescription('66%')
+  await expect(page.locator('.hero-stats strong').first()).toHaveText('2 / 2')
+  await expect(button(page,'Codex 自动额度详情')).toHaveAccessibleDescription(/剩余\s*64%/)
   await expect(button(page,'Google AI 自动额度详情')).toHaveAccessibleDescription(/剩余\s*68\.5%/)
-  await expect(page.locator('.advice-body')).toContainText('68.5%')
+  await expect(page.locator('.live-gemini .lane-reset').first()).toContainText('已用 31.5%')
   await expect(page.locator('.live-gemini .bar').first()).toHaveAttribute('aria-valuenow','68.5')
   await fit(page)
   await capture(page,info.project.name+'-overview')
   const measure=()=>page.evaluate(()=>{
     const boxes=(selector:string)=>[...document.querySelectorAll(selector)].map(el=>el.getBoundingClientRect())
     const clocks=boxes('.timeline time')
-    const [a,b]=boxes('.overview .live-lanes')
-    const cards=boxes('.overview .live-card')
+    const [a,b]=boxes('.home-grid .live-lanes')
+    const cards=boxes('.home-grid .live-card')
     const dock=boxes('.bottom-nav')[0]
     return {
       align:Math.max(...clocks.map(c=>c.left))-Math.min(...clocks.map(c=>c.left)),
@@ -406,7 +350,7 @@ test('reset dates group adjacent readings cleanly across days and preserve align
     await page.setViewportSize({width:393,height:852})
   }
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
-  await expect(page.locator('.summary')).toHaveCSS('background-color','rgb(28, 29, 32)')
+  await expect(page.locator('.live-codex')).toHaveCSS('background-color','rgb(28, 29, 32)')
   await fit(page)
   await capture(page,info.project.name+'-dark')
   await page.locator('.timeline button').last().click()

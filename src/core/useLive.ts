@@ -24,16 +24,19 @@ export function firstConnection(feed:LiveFeed){
   return true
 }
 type Action='wake'|'check'|'probe'|'refresh'|'disconnect'
-async function request(action?:'refresh'|'disconnect',device?:string){
+async function request(action?:'refresh'|'disconnect',device?:string,previous?:LiveFeed|null){
   const response=await fetch(new URL('api/live',document.baseURI),{
     method:action?'POST':'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{'Content-Type':'application/json','X-QuotaFlow':'1'},
+    headers:{'Content-Type':'application/json','X-QuotaFlow':'1','X-QuotaFlow-Version':'2',
+      ...(!action&&previous?.insights?{'X-QuotaFlow-Sample':[previous.pairedAt,previous.receivedAt,previous.requestedAt].join('-')}:{})},
     body:action?JSON.stringify({action,device}):undefined,
   })
   if(response.status===401||response.status===403)throw Error('请重新登录私密版')
   if(response.status===409)throw Error('电脑连接已改变，请重新检查')
   if(!response.ok)throw Error('暂时无法连接私密版')
-  return liveResponse.parse(await response.json())
+  const body=await response.json()
+  if(!action&&previous&&body?.unchanged===true&&Number.isSafeInteger(body.serverTime))return {feed:previous,serverTime:body.serverTime as number}
+  return liveResponse.parse(body)
 }
 
 export function useLive(){
@@ -62,7 +65,7 @@ export function useLive(){
       if(token!==version.current)return
       const {feed:next,serverTime}=response
       const before=ref.current
-      if(!next||next.pairedAt!==before?.pairedAt||next.receivedAt!==before?.receivedAt||next.device!==before?.device||next.requestedAt!==before?.requestedAt){
+      if(!next||next.pairedAt!==before?.pairedAt||next.receivedAt!==before?.receivedAt||next.device!==before?.device||next.requestedAt!==before?.requestedAt||!!next.insights!==!!before?.insights){
         store(next)
         setFeed(next)
         ref.current=next
@@ -83,7 +86,7 @@ export function useLive(){
       }
     }
     try{
-      const response=await request(action,expected)
+      const response=await request(action,expected,ref.current)
       if(token!==version.current)return
       // Paint the latest available readings before asking Windows for another
       // sample. A slow mobile uplink must not delay the first personal view.
@@ -98,6 +101,7 @@ export function useLive(){
       until.current=0;wait(false)
       const message=e instanceof Error&&/^[\u4e00-\u9fa5]/.test(e.message)?e.message:'无法连接私密版，请检查登录和网络'
       setStatus('offline');setError(message)
+      if(message==='请重新登录私密版'){setFeed(null);ref.current=null;store(null)}
       if(action==='disconnect')throw Error(message)
     }finally{if(token===version.current)inFlight.current=false}
   },[])

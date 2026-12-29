@@ -3,6 +3,9 @@ import {useApp} from '../context'
 import {SubscriptionEditor, SubscriptionDetail, UsageEditor} from './Subscription'
 import {ProjectEditor,ProjectView,SessionEditor,SessionView} from './Work'
 import {HistoryImport} from './HistoryImport'
+import {Report} from './Report'
+import {PushSettings} from './Push'
+import {Models,NewsSheet} from './Models'
 import {Auxiliary} from './Settings'
 import {GitEditor,GitSettings} from './GitHub'
 import {LiveDetail,LiveSetup,LivePlan} from './Live'
@@ -11,6 +14,10 @@ export function Modals({modal:m}:{modal:Modal}){
   const {data,links,stats,projectLinks}=useApp()
   switch(m.type){
     case 'subscription':return <SubscriptionEditor existing={m.sub}/>
+    case 'report':return <Report id={m.id}/>
+    case 'push':return <PushSettings/>
+    case 'models':return <Models provider={m.provider}/>
+    case 'news':return <NewsSheet provider={m.provider}/>
     case 'live':return <LiveSetup/>
     case 'livePlan':{
       const link=links.get(m.id)
@@ -33,7 +40,10 @@ export function Modals({modal:m}:{modal:Modal}){
     }
     case 'session':return <SessionEditor preset={m}/>
     case 'historyImport':return <HistoryImport/>
-    case 'sessionView':return <SessionView session={data.sessions.find(s=>s.id===m.id)!}/>
+    case 'sessionView':{
+      const session=data.sessions.find(s=>s.id===m.id)
+      return session?<SessionView session={session}/>:<LiveSetup/>
+    }
     default:return <Auxiliary type={m.type}/>
   }
 }

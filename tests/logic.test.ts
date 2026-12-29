@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DateTime } from 'luxon'
-import { activity, actual, analyze, HOUR, makeQuota, pace, getView, overview, reconcile, resetsSince, resetWindow, rollover, timeSpent } from '../src/core/quota'
+import { activity, actual, analyze, HOUR, makeQuota, getView, overview, reconcile, resetsSince, resetWindow, rollover, timeSpent } from '../src/core/quota'
 import { dataSchema, emptyLedger, livePercent, type Session, uid } from '../src/core/schema'
 import { amountsFor, draftOf, saveSession, saveSubscription } from '../src/core/edit'
 import { sampleData } from '../src/core/demo'
@@ -76,18 +76,18 @@ test('session at new cycle start is counted, stale sessions are ignored',()=>{
   const active=updated.subs[0].quotas[0]
   assert.equal(actual(active,[session,{...session,at:q.next}]),10)
 })
-test('the tightest window limits availability, paused and exhausted plans are not suggested',()=>{
+test('the tightest window determines availability while paused plans stay out of counts',()=>{
   const blocked={...s,quotas:[q,{...makeQuota('week',now),used:100}]}
   assert.equal(overview(blocked,[]).remaining,0)
-  assert.equal(analyze({...data,subs:[blocked]},now).priority,undefined)
-  assert.equal(analyze({...data,subs:[{...s,paused:true}]},now).average,null)
+  assert.equal(analyze({...data,subs:[blocked]},now).available.length,0)
+  assert.equal(analyze({...data,subs:[{...s,paused:true}]},now).active.length,0)
 })
 test('the demo validates and chart groups real local calendar days',()=>{
   const demo=dataSchema.parse(sampleData(now))
   const stats=analyze(demo,now)
-  assert.equal(stats.average,60)
+  assert.equal(stats.available.length,6)
   assert.equal(stats.today,3)
-  assert.equal(stats.priority.sub.name,'Claude Code')
+  assert.equal(stats.views[0].sub.name,'Claude Code')
   assert.equal(activity(demo.sessions,now,7).count,45)
 })
 test('only supported log metadata is captured, amounts can be expressed as remaining',()=>{
@@ -108,27 +108,30 @@ test('invalid values, duplicate records and unsafe links are rejected',()=>{
   assert.equal(dataSchema.safeParse({...data,sessions:[{...session,link:'javascript:alert(1)'}]}).success,false)
 })
 
-test('a nearly empty longer window takes precedence over short-window urgency',()=>{
+test('a nearly empty longer window and the next reset remain independent',()=>{
   const week={...makeQuota('week',now),used:98,next:now+90*HOUR}
   const limited={...s,quotas:[q,week]}
   const other=preset('gemini',now)
   other.quotas[0].next=now+HOUR*5
   const stats=analyze({...data,subs:[limited,other]},now)
-  assert.equal(stats.priority.sub.id,other.id)
+  assert.deepEqual(stats.available.map(x=>x.sub.id),[s.id,other.id])
   assert.equal(stats.views[0].constrained?.q.id,week.id)
   assert.equal(stats.views[0].remaining,2)
   assert.equal(stats.views[0].nearest.q.id,q.id)
   assert.equal(stats.views[0].primary.q.id,week.id)
-  assert.equal(analyze({...data,subs:[limited]},now).priority.sub.id,s.id)
+  assert.equal(analyze({...data,subs:[limited]},now).warning[0].sub.id,s.id)
 })
-test('pacing is per window, unit and actual time to reset',()=>{
-  assert.equal(pace(getView({...q,used:40,next:now+2*HOUR},[]),now),'按剩余时间均分，每小时约 30 个百分点')
-  assert.equal(pace(getView({...q,cap:300,unit:'条',used:150,next:now+72*HOUR},[]),now),'按剩余时间均分，每天约 50 条')
-  assert.equal(pace(getView(q,[]),now),'重置前还可用 76%')
-  assert.equal(pace(getView({...q,unit:'次',used:95,next:now+2*HOUR},[]),now),'按剩余时间均分，每小时约 2–3 次')
-  assert.equal(pace(getView({...q,unit:'条',used:98,next:now+96*HOUR},[]),now),'按剩余时间均分，约每 2 天可用 1 条')
-  assert.equal(pace(getView({...q,next:null},[]),now),'')
-  assert.equal(pace(getView({...q,used:100},[]),now),'')
+test('window values stay in their own units with no service ordering or usage recommendations',()=>{
+  assert.equal(getView({...q,used:40,next:now+2*HOUR},[]).remaining,60)
+  const fixed=getView({...q,cap:300,unit:'条',used:150,next:now+72*HOUR},[])
+  assert.equal(fixed.left,150)
+  assert.equal(fixed.ratio,50)
+  assert.equal(getView(q,[]).left,76)
+  assert.equal(getView({...q,unit:'次',used:95,next:now+2*HOUR},[]).left,5)
+  assert.equal(getView({...q,unit:'条',used:98,next:now+96*HOUR},[]).left,2)
+  assert.equal(getView({...q,next:null},[]).q.next,null)
+  assert.equal(getView({...q,used:100},[]).left,0)
+  assert.equal('priority' in analyze(data,now),false)
 })
 
 test('an editor left open over a reset cannot overwrite the new allowance',()=>{

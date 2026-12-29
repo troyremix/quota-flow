@@ -141,6 +141,21 @@ function Dashboard({initial}:{initial:Book}){
     void selectSpace(active)
     go('home')
   }
+  useEffect(()=>{
+    if(!privateSync||!('serviceWorker' in navigator))return
+    const receive=()=>{
+      if(blocking.current)return
+      if(bookRef.current.active!=='personal'){
+        replace({...bookRef.current,active:'personal'})
+        void selectSpace('personal')
+      }
+      show([{type:'notifications'}])
+    }
+    const message=(e:MessageEvent)=>{if(e.data?.type==='open-notifications')receive()}
+    navigator.serviceWorker.addEventListener('message',message)
+    if(location.hash==='#home/notifications'){history.replaceState(null,'','#home');receive()}
+    return ()=>navigator.serviceWorker.removeEventListener('message',message)
+  },[replace])
   const opened=useRef('')
   useEffect(()=>{
     if(!live.feed||dialogOpen||live.status!=='ready')return

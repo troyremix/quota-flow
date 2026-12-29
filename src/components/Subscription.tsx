@@ -4,7 +4,7 @@ import {useApp} from '../context'
 import {catalog,preset} from '../core/catalog'
 import {privateSync} from '../core/storage'
 import {currencies,displayPercent,providers,subSchema,unitText,type Provider,type Quota,type Subscription} from '../core/schema'
-import {actual,countdown,dateStamp,elapsed,getView,makeQuota,pace,lastUpdate,replaceSubscription,resetWindow,scheduleName} from '../core/quota'
+import {actual,countdown,dateStamp,elapsed,getView,makeQuota,lastUpdate,replaceSubscription,resetWindow,scheduleName} from '../core/quota'
 import {draftOf,saveSubscription,setNext} from '../core/edit'
 import {applyReadings,parseReadings} from '../core/importer'
 import {Bar,Confirm,Edit,ErrorLine,Logo,SaveFooter,Select,Sheet} from './kit'
@@ -105,7 +105,6 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
       <div className="form-between"><SubName sub={sub}/><Edit onClick={()=>open({type:'subscription',sub})}/></div>
       {sub.quotas.map(q=>{
         const v=getView(q,sessions)
-        const plan=sub.paused?'':pace(v,now)
         return <section className="field-card quota-detail" key={q.id}>
           <div className="form-between"><h3>{q.title}</h3><strong>剩余 {displayPercent(v.remaining)}</strong></div>
           <Bar label={q.title+'已用'} value={v.ratio} color={catalog[sub.provider].color}/>
@@ -116,10 +115,10 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
             <div><dt>累计重置</dt><dd>{q.count} 次</dd></div>
             <div><dt>上次更新</dt><dd>{elapsed(lastUpdate(q,sessions),now)}</dd></div>
           </dl>
-          {plan&&<p className="hint plan-line">{plan}</p>}
           {!sub.paused&&<button className="text-btn" onClick={()=>{setReset(q.id);setRestart(false)}}><RotateCcw size={15}/>手动重置</button>}
         </section>
       })}
+      <button className="report-link" onClick={()=>open({type:'report',id:sub.id})}>用量报告<ChevronRight size={16}/></button>
       {url&&<a href={url} rel="noreferrer" target="_blank" className="text-btn external">打开 {catalog[sub.provider].name} 官方页面</a>}
       <div><div className="form-between"><h3>关联会话 · {sessions.length}</h3>{sessions.length>0&&<button className="view-all" onClick={()=>go('sessions',{subId:sub.id})}>查看全部<ChevronRight size={16}/></button>}</div>
         <SessionList sessions={sessions.slice(0,3)} compact/></div>
@@ -135,7 +134,7 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
 export function UsageEditor({subId,importMode}:{subId?:string;importMode?:boolean}){
   const {stats,data,save,now}=useApp()
   const active=stats.manual.filter(v=>!v.sub.paused).map(x=>x.sub)
-  const initial=active.find(x=>x.id===subId) || active.find(s=>s.id===stats.priority?.sub.id) || active[0]
+  const initial=active.find(x=>x.id===subId) || active[0]
   const [draft,set]=useState(()=>initial?draftOf(data,initial):null)
   const [show,showImport]=useState(!!importMode)
   const [help,showHelp]=useState(false)

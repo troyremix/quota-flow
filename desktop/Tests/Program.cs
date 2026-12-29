@@ -22,9 +22,42 @@ internal class Program
             if((string)JObject.Parse(Console.ReadLine()!)["method"]!="initialize")return 10;
             Console.WriteLine("""{"id":1,"result":{"userAgent":"test"}}""");
             if((string)JObject.Parse(Console.ReadLine()!)["method"]!="initialized")return 11;
-            if((string)JObject.Parse(Console.ReadLine()!)["method"]!="account/rateLimits/read")return 12;
+            var call=(string)JObject.Parse(Console.ReadLine()!)["method"];
+            if(call=="account/read")
+            {
+                if(Environment.GetEnvironmentVariable("QF_TEST_OFFLINE")=="1"){
+                    Console.WriteLine("""{"id":2,"result":{"account":null}}""");return 0;}
+                Console.WriteLine("""{"id":2,"result":{"account":{"type":"chatgpt","email":"private@example.org"}}}""");
+                var request=JObject.Parse(Console.ReadLine()!);
+                if((string)request["method"]!="model/list"||(bool)request["params"]!["includeHidden"]!)return 13;
+                Console.WriteLine("""{"id":3,"result":{"data":[{"id":"model-1","displayName":"Model 1","description":"secret","supportedReasoningEfforts":[{"reasoningEffort":"medium"}]},{"id":"hidden","hidden":true}],"nextCursor":"next"}}""");
+                var next=JObject.Parse(Console.ReadLine()!);
+                if((string)next["params"]!["cursor"]!="next")return 14;
+                Console.WriteLine("""{"id":4,"result":{"data":[{"id":"model-2","displayName":"Model 2","isDefault":true}],"nextCursor":null}}""");
+                string line=Console.ReadLine();
+                if(line==null)return 0;
+                var recent=JObject.Parse(line);
+                if((string)recent["method"]!="thread/list"||(bool)recent["params"]!["currentAccountOnly"]! !=true)return 15;
+                Console.WriteLine("""{"id":20,"result":{"data":[{"id":"3c587aa5-f234-4b1e-9d04-3a1f8c2b9e41","preview":"secret","cwd":"private path","updatedAt":1744000000}]}}""");
+                return 0;
+            }
+            if(call!="account/rateLimits/read")return 12;
             Console.WriteLine("""{"method":"irrelevant","params":{}}""");
             Console.WriteLine("""{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":31,"windowDurationMins":300,"resetsAt":1900000000}}}}""");
+            return 0;
+        }
+        if(args.SequenceEqual(new[]{"models"}))
+        {
+            Console.WriteLine("Fetching available models...");
+            Console.WriteLine("gemini-pro-high     Gemini Pro (High)");
+            Console.WriteLine("gemini-pro-low      Gemini Pro (Low)");
+            Console.WriteLine("gemini-pro-orchestrator    Orchestrator (Carbon)");
+            return 0;
+        }
+        if(args.SequenceEqual(new[]{"conversations","list","--sort","age","--limit","0"}))
+        {
+            Console.WriteLine("ID   SIZE     MODIFIED         STATUS  TITLE");
+            Console.WriteLine("3c587aa5-f234-4b1e-9d04-3a1f8c2b9e41  81.3 MB  2026-11-20 14:30  idle    secret title");
             return 0;
         }
         if(args.SequenceEqual(new[]{"usage","--json"}))
@@ -51,6 +84,8 @@ internal class Program
         }
         if(args.Length==2 && args[0]=="--verify-agy")
         {
+            var catalog=await Collector.Discover(args[1],false,"test",true,false);
+            Check(catalog.catalog.status!="ok"&&catalog.catalog.items.Length==0,"Signed-out Antigravity does not report available models");
             var agy=await Collector.Read(args[1],false);
             Check(agy.status=="login"&&agy.windows.Length==0,"Official Antigravity CLI requires login in an empty Windows profile ("+agy.status+")");
             return 0;
@@ -64,6 +99,8 @@ internal class Program
             });
             Check(process!=null&&process.WaitForExit(12000)&&process.ExitCode==0&&
                 process.StandardOutput.ReadToEnd().Contains("codex"),"Installed Codex binary starts and reports its version");
+            var catalog=await Collector.Discover(path,true,"test",true,false);
+            Check(catalog.catalog.status=="login"&&catalog.catalog.items.Length==0,"Official Codex account/read rejects signed-out fallback catalogs");
             var installed=await Collector.Read(path,true);
             Check(installed.status=="login"&&installed.windows.Length==0,"Official Codex app-server requires login in an empty Windows profile ("+installed.status+")");
             return 0;
@@ -136,6 +173,24 @@ internal class Program
         finally{sampleRoot.Delete(true);}
         if(System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath)=="QuotaFlowTests")
         {
+            string device=new string('d',32);
+            var cd=await Collector.Discover(Environment.ProcessPath,true,device,true,true);
+            var ag=await Collector.Discover(Environment.ProcessPath,false,device,true,true);
+            Check(cd.catalog.items.Length==2&&cd.catalog.items[0].efforts.Single()=="medium"&&cd.catalog.items[1].primary,"Codex account verification, hidden models, pagination and effort levels");
+            Check(ag.catalog.items.Length==3&&ag.catalog.items[2].name=="Orchestrator (Carbon)","Antigravity model list preserves non-effort variants");
+            Check(ag.activity.entries.Length==1&&cd.activity.entries.Single().at==1744000000000L&&ag.activity.entries[0].key!=cd.activity.entries[0].key,"Pseudonymous metadata and provider separation");
+            var sanitized=JsonConvert.SerializeObject(new[]{cd,ag});
+            Check(!new[]{"secret","3c587aa5","example.org","private","hidden"}.Any(sanitized.Contains),"No account data, previews, titles, paths or raw session IDs");
+            var quiet=await Collector.Discover(Environment.ProcessPath,true,device,true,false);
+            Check(quiet.activity==null&&quiet.catalog.items.Length==2,"No thread request when activity is off");
+            Check(Collector.GoogleModels("test-1   Test\nWarning: not logged in").status=="error","Partial output is not a complete model list");
+            Check(Collector.GoogleModels("No available models").status=="error"&&Collector.GoogleModels("Unexpected output").status=="error","Do not upload CLI notices as model names");
+            Check(Collector.GoogleModels("sample-abc\tSample ABC\nfuture-2 Future 2").status=="ok","Tab-aligned columns and longest model slug");
+            Check(Collector.GoogleModels("one    One\none     Name").status=="error","Reject duplicate model IDs");
+            Environment.SetEnvironmentVariable("QF_TEST_OFFLINE","1");
+            var offline=await Collector.Discover(Environment.ProcessPath,true,device,true,false);
+            Environment.SetEnvironmentVariable("QF_TEST_OFFLINE",null);
+            Check(offline.catalog.status=="login"&&offline.catalog.items.Length==0,"Never display signed-out fallback models");
             var a=Collector.Read(Environment.ProcessPath,true,8000);
             var b=Collector.Read(Environment.ProcessPath,false,8000);
             await Task.WhenAll(a,b);

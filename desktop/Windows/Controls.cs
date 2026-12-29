@@ -84,7 +84,7 @@ namespace QuotaFlow
             panel.Controls.Add(warning);
             panel.Controls.Add(connect);
             panel.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(Px(436),0),
-                Text="助手只通过官方客户端读取 Codex 和 Google AI（Antigravity）额度。请勿粘贴密码、API 密钥或登录令牌。",
+                Text="助手通过官方客户端读取 Codex 和 Antigravity 的额度与可选模型。会话记录可在托盘菜单单独开启。请勿粘贴密码、API 密钥或登录令牌。",
                 ForeColor=Color.FromArgb(92,110,143),Margin=new Padding(0,Px(28),0,0)});
             AcceptButton=connect;
             input.Focus();

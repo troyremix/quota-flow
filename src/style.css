@@ -57,7 +57,7 @@ svg{flex:none;display:block}
 .lucide{stroke-width:1.85}
 .frame{width:min(1152px,calc(100% - clamp(56px,10vw,160px)));margin-inline:auto}
 main.frame{padding-bottom:max(60px,var(--safe-bottom))}
-.head-tools,.desktop-nav,.brand,.nav-item,.profile,.page-heading,.heading-actions,.icon-btn,.card-title,.btn,.title-tools,.menu-btn,.view-all,.add-link,.text-btn,.sub-info,.average,.chart-summary,.advice-head,.session-line,.project-line,.project-meta,.project-meta>span,.page-controls,.tabs,.search,.log-filters,.error-line{display:flex;align-items:center}
+.head-tools,.desktop-nav,.brand,.nav-item,.profile,.page-heading,.heading-actions,.icon-btn,.card-title,.btn,.title-tools,.menu-btn,.view-all,.add-link,.text-btn,.sub-info,.chart-summary,.session-line,.project-line,.project-meta,.project-meta>span,.page-controls,.tabs,.search,.log-filters,.error-line{display:flex;align-items:center}
 
 /* App shell */
 .topbar{padding-top:var(--safe-top);position:relative;z-index:4}
@@ -121,13 +121,13 @@ main.frame{padding-bottom:max(60px,var(--safe-bottom))}
 .update-prompt button:last-child{opacity:.75}
 .sync-banner{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;padding:12px 16px;background:var(--warning-bg);color:var(--warning);font-size:.9rem}
 @media(hover:hover){
-  .nav-item:hover,.view-all:hover,.profile:hover,.hero-stats button:hover strong,.menu-btn:hover,.text-btn:hover,.timeline button:hover strong,.dial:hover .average{color:var(--blue)}
+  .nav-item:hover,.view-all:hover,.profile:hover,.hero-stats button:hover strong,.menu-btn:hover,.text-btn:hover,.timeline button:hover strong{color:var(--blue)}
   .icon-btn:hover,.search button:hover{background:var(--pressed);color:var(--ink)}
   .btn.primary:not(:disabled):hover,.new:hover{background:var(--cta-hover)}
   .btn.secondary:hover,.btn.subtle:hover,.heading-actions .btn.secondary:hover{background:var(--pressed)}
   .btn.destructive:hover{background:#a82c29}
   .sub-body:hover,.session-line:hover,.project-line:hover,.menu-options button:hover,.project-open:hover{background:var(--hover)}
-  .project-tile:hover,.live-card:hover,.advice:hover{box-shadow:0 5px 20px #15181d0c;transform:translateY(-1px)}
+  .project-tile:hover,.live-card:hover{box-shadow:0 5px 20px #15181d0c;transform:translateY(-1px)}
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}

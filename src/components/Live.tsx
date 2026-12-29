@@ -1,12 +1,13 @@
 import {useId,useState} from 'react'
-import {ArrowUpRight,Check,ChevronRight,CircleAlert,Clock3,Copy,Download,Monitor,MonitorCheck,RefreshCw,ShieldCheck,Unplug} from 'lucide-react'
+import {ArrowUpRight,Check,ChevronRight,CircleAlert,Copy,Download,Monitor,MonitorCheck,RefreshCw,ShieldCheck,Unplug} from 'lucide-react'
 import {useApp} from '../context'
 import {currencies,digit,livePercent,round,type PlanInfo} from '../core/schema'
-import {countdown,dateStamp,elapsed,getView,pace,shortDate} from '../core/quota'
+import {countdown,dateStamp,elapsed,shortDate} from '../core/quota'
 import {groupName,isExpired,isRecent,isResetEstimate,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
 import {privateSync} from '../core/storage'
-import {asQuota,savePlan,type LiveLink} from '../core/projection'
+import {savePlan,type LiveLink} from '../core/projection'
 import {Bar,Confirm,Logo,SaveFooter,Select,Sheet} from './kit'
+import {ModelsRow} from './Models'
 import {NumberBox} from './Inputs'
 
 const download='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip'
@@ -72,10 +73,10 @@ function Lane({w,provider,at,valid,detail=false}:{w:LiveWindow;provider:LiveProv
   const reset=w.next===null?'未提供重置时间':expired?'等待新读数':
     estimated?'预计 '+shortDate(w.next,now):shortDate(w.next,now)+' 重置'
   return <span className={'live-lane'+(valid?'':' previous')}>
-    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {livePercent(round(100-w.left),detail)}</small>}</span>
+    <span className="lane-label"><b>{windowName(w)}</b></span>
     <span className="lane-number"><span>{valid?'剩余':'上次剩余'} </span><strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
     {w.left!==null?<Bar value={w.left} color={color} label={windowName(w)+' 剩余'}/>:<small>平台仅提供次数</small>}
-    <span className="lane-reset"><Clock3 size={13}/><span>{reset}</span></span>
+    <span className="lane-reset">{w.left!==null&&<span>已用 {livePercent(round(100-w.left),detail)}<i> · </i></span>}<span>{reset}</span></span>
     {detail&&w.left!==null&&w.amount!==null&&<small>另有剩余计数 {digit(w.amount)}</small>}
   </span>
 }
@@ -89,11 +90,12 @@ export function LiveCards({links}:{links:LiveLink[]}){
       const {sub,main,provider,snapshot}=link
       const valid=!!main?.valid
       const display=stateOf(link,now,live.status==='ready')
-      return <button className={'live-card card live-'+provider} key={provider} onClick={()=>open({type:'detail',id:sub.id})}
+      return <article className={'live-card card live-'+provider} key={provider}>
+        <button className="live-open" onClick={()=>open({type:'detail',id:sub.id})}
         aria-label={sub.name+' 自动额度详情'} aria-describedby={id+provider}>
         <span className="live-card-head">
-          <Logo provider={provider} size={40}/>
-          <span><strong>{sub.name}</strong><small>{sub.plan||(provider==='gemini'?'Antigravity':'ChatGPT')}{main&&main.id!==provider?' · '+groupName(main.id):''}</small>
+          <Logo provider={provider==='gemini'?'antigravity':provider} size={40}/>
+          <span><strong>{provider==='gemini'&&sub.name==='Google AI'?'Antigravity':sub.name}</strong><small>{provider==='gemini'&&sub.plan==='Antigravity'?'Google AI':sub.plan||(provider==='gemini'?'Google AI':'ChatGPT')}{main?' · '+(main.id==='codex'?'主额度':groupName(main.id)+' 额度'):''}</small>
             {display!=='自动同步'&&<span className="live-tag">{display}</span>}
           </span>
           <ChevronRight size={17}/>
@@ -101,8 +103,10 @@ export function LiveCards({links}:{links:LiveLink[]}){
         {main?<span id={id+provider} className="live-lanes">
           {main.windows.map(w=><Lane key={slotKey(w)} w={w} at={snapshot?.at??0} valid={valid} provider={provider}/>)}
         </span>:<span id={id+provider} className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
-        {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。暂不计入建议。</span>:null}
-      </button>
+        {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。</span>:null}
+        </button>
+        <ModelsRow provider={provider}/>
+      </article>
     })}
   </section>
 }
@@ -125,17 +129,18 @@ export function LiveDetail({link}:{link:LiveLink}){
       {ordered.map((g,index)=><section className="field-card live-detail" key={g.id}>
         <div className="form-between"><h3>{groupName(g.id)}</h3><small>{index===0?'首页显示':'独立额度'}</small></div>
         {g.windows.map(w=>{
-          const q=asQuota(link,w)
-          const advice=q&&g.available&&pace(getView(q,[]),now)
           const timing=!g.valid?'等待更新':isResetEstimate(w,s?.at??0)?'满额 · 时间未固定':
             w.next?countdown(w.next,now)+'后重置':'无倒计时'
           return <div className="detail-lane" key={slotKey(w)}>
             <Lane w={w} provider={provider} at={s?.at??0} valid={g.valid} detail/>
             <div className="lane-other"><small>{timing}</small><small>已重置 {w.resets} 次</small></div>
-            {advice&&<p className="hint pace-note">{advice}</p>}
           </div>
         })}
       </section>)}
+      <div className="detail-links">
+        <ModelsRow provider={provider}/>
+        <button className="report-link" onClick={()=>open({type:'report',id:sub.id})}>用量报告<ChevronRight size={16}/></button>
+      </div>
       {!!groups.length&&<div className="form-between"><span>连接以来观测到的重置</span><strong>{count} 次</strong></div>}
       {s?.resetCredits!=null&&<div className="form-between"><span>{main?.valid?'可用':'上次可用'}重置券</span><strong>{s.resetCredits} 张</strong></div>}
       {events.length>0&&<div className="change-log">{events.map(e=>{
@@ -165,7 +170,7 @@ export function LiveSetup(){
   </div></Sheet>
   if(confirm)return <Confirm title="断开这台电脑？" yes="断开并清除" cancel={()=>ask('')}
     onConfirm={async()=>{await live.disconnect(confirm);close();notify('已断开电脑，自动读数已清除')}}>
-    将清除私密版中的自动读数和对应重置统计。手动订阅、项目和会话都会保留。若要重新同步，需要在电脑上再次确认连接。
+    将清除自动读数、重置统计、模型记录和未编辑的自动会话。手动记录与项目保留。若要重新同步，需要在电脑上再次确认连接。
   </Confirm>
   const onCopy=async()=>{
     try{await navigator.clipboard.writeText(location.origin);copy(true);failed(false)}
@@ -188,6 +193,12 @@ export function LiveSetup(){
           </div>
         })}
       </div>
+      {feed.insights?.assistant===2?<section className="field-card">
+        <div className="form-between"><h3>Windows 助手 2.0</h3><small>模型约 15 分钟更新</small></div>
+        {space==='personal'&&providersLive.map(p=><ModelsRow key={p} provider={p}/>)}
+        <p className="hint">{feed.insights.auto?'自动记录会话已开启 · 仅记录匿名编号和最后活动时间。':'自动记录会话未开启，可在 Windows 托盘菜单中启用。'}</p>
+      </section>:!!feed.receivedAt&&<div className="source-note"><p>新版支持自动检测模型。先从 Windows 托盘退出旧助手，再安装 2.0。已有配对会保留。</p>
+        <a className="text-btn" href={setupDownload} target="_blank" rel="noopener noreferrer"><Download size={16}/>下载 Windows 助手 2.0</a></div>}
       {providersLive.some(p=>feed[p]&&feed[p].status!=='ok')&&<div className="field-card">
         <h3>在 Windows 上修复</h3>
         <p className="hint">在助手底部点「检测修复」。如果旧版没有这个按钮，请先从系统托盘退出旧助手，再打开新版安装程序。已有配对会保留。</p>
@@ -223,7 +234,7 @@ export function LiveSetup(){
           </li>
         </ol>
       </details>
-      <div className="privacy-tip"><ShieldCheck size={18}/><p>助手只上传额度、重置时间和同步状态。登录由官方客户端处理。不要粘贴密码、Cookie 或 API 密钥。</p></div>
+      <div className="privacy-tip"><ShieldCheck size={18}/><p>助手上传额度、重置时间、模型列表和同步状态。自动会话默认关闭，开启后仅额外上传匿名编号和最后活动时间。登录由官方客户端处理。不要粘贴密码、Cookie 或 API 密钥。</p></div>
       {feed&&stats.manual.some(v=>!v.sub.paused)&&space==='personal'&&<button className="text-btn" onClick={()=>open({type:'editUsage'})}>更新其他手动订阅<ChevronRight size={17}/></button>}
       {feed&&<button className="text-btn danger" onClick={()=>ask(feed.device)}><Unplug size={17}/>断开电脑</button>}
     </div>
