@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "QuotaFlow · AI 额度管家",
+  "short_name": "QuotaFlow",
+  "description": "管理 AI 订阅、额度、项目与会话",
+  "lang": "zh-Hans",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#f6f8fc",
+  "icons": [
+    {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"./icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {"name":"记录会话","url":"./#sessions/new"},
+    {"name":"更新额度","url":"./#subscriptions/update"}
+  ]
+}

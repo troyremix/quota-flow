@@ -1,0 +1,118 @@
+import {useState} from 'react'
+import {DateTime} from 'luxon'
+import {CheckCircle2, FolderKanban, MessageSquareText, MoreHorizontal, Pencil, List, Clock3} from 'lucide-react'
+import { useApp } from '../context'
+import {displayPercent, digit} from '../core/schema'
+import {shortDate} from '../core/quota'
+import {Bar, Empty, Menu, ProjectMark, SearchField, Select} from './kit'
+import {QuotaTable,SessionList} from './Lists'
+
+function Tabs({items,current,set}:{items:[string,string][];current:string;set:(s:string)=>void}){
+  return <div className="tabs">{items.map(([id,label])=><button key={id} aria-pressed={id===current} className={id===current?'active':''} onClick={()=>set(id)}>{label}</button>)}</div>
+}
+
+export function Subscriptions(){
+  const {stats}=useApp()
+  const [filter,setFilter]=useState('all')
+  const [query,setQuery]=useState('')
+  const items=stats.views.filter(v=>(filter==='all'||(filter==='active'&&!v.sub.paused)||(filter==='paused'&&v.sub.paused))&&
+    (v.sub.name+' '+v.sub.plan).toLowerCase().includes(query.toLowerCase().trim()))
+  const totals:Record<string,number>={}
+  for(const {sub} of stats.active){
+    if(sub.price===null)continue
+    totals[sub.currency]=(totals[sub.currency]||0)+sub.price/(sub.billing==='year'?12:1)
+  }
+  const prices=Object.entries(totals).map(([code,n])=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:code,currencyDisplay:'narrowSymbol'}).format(n)+' '+code).join(' + ')
+  return <>
+    <div className="statline card">
+      <div><small>使用中</small><strong>{stats.active.length} <i>个订阅</i></strong></div>
+      <div><small>平均剩余</small><strong>{stats.average===null?'—':displayPercent(stats.average)}</strong></div>
+      <div><small>累计重置</small><strong>{stats.views.reduce((n,v)=>n+v.count,0)} <i>次</i></strong></div>
+      <div><small>折合月费 · 已填价格</small><strong className="amount">{prices||'未填写'}</strong></div>
+    </div>
+    <div className="page-controls"><Tabs items={[[ 'all','全部'],['active','使用中'],['paused','已暂停']]} current={filter} set={setFilter}/>
+      <SearchField value={query} onChange={setQuery} placeholder="搜索订阅或套餐"/></div>
+    <QuotaTable items={items} full/>
+  </>
+}
+
+export function Projects(){
+  const {data,open,go,now}=useApp()
+  const [filter,setFilter]=useState('all')
+  const [query,setQuery]=useState('')
+  const list=data.projects.filter(p=>(filter==='all'||(filter==='open'?p.progress<100:p.progress===100))&&
+    (p.name+' '+p.description).toLowerCase().includes(query.toLowerCase().trim()))
+  return <>
+    <div className="page-controls">
+      <Tabs items={[[ 'all','全部'],['open','进行中'],['done','已完成']]} current={filter} set={setFilter}/>
+      <SearchField value={query} onChange={setQuery} placeholder="搜索项目"/>
+    </div>
+    {list.length?<div className="project-grid">{list.map(p=>{
+      const sessions=data.sessions.filter(s=>p.id===s.projectId)
+      const minutes=sessions.reduce((n,s)=>n+s.minutes,0)
+      return <div className={'card project-tile tone-'+p.color} key={p.id}>
+        <button className="project-open" onClick={()=>open({type:'projectView',id:p.id})}>
+          <ProjectMark item={p} size={46}/>
+          <h2>{p.name}</h2>
+          <p>{p.description||'尚未填写项目简介'}</p>
+          <div className="tile-progress"><span>{p.progress===100?<><CheckCircle2 size={16}/>已完成</>:'项目进度'}</span><strong>{p.progress}%</strong></div>
+          <Bar label={p.name+'的进度'} value={p.progress}/>
+          <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次</span>
+            <span><Clock3 size={16}/>{minutes>=60?digit(Math.round(minutes/6)/10)+' 小时':minutes+' 分钟'}</span>
+            <small>{shortDate(Math.max(p.updatedAt,sessions[0]?.at||0),now)}</small>
+          </div>
+        </button>
+        <Menu className="tile-menu" title={p.name+' 操作'} trigger={<span className="icon-btn"><MoreHorizontal size={21}/></span>}
+          items={[{id:'edit',name:'编辑项目',icon:Pencil},{id:'history',name:'查看会话',icon:List}]}
+          onChange={id=>id==='history'?go('sessions',{projectId:p.id}):open({type:'project',project:p})}/>
+      </div>
+    })}</div>:<div className="card"><Empty icon={FolderKanban} title={query||filter!=='all'?'没有符合条件的项目':'新建第一个项目'} description="一个项目可以关联多个 AI 订阅和多次会话。" action={()=>open({type:'project'})} label="新建项目"/></div>}
+  </>
+}
+
+export function Sessions(){
+  const {route,go,data,open,stats,now}=useApp()
+  const [sub,setSub]=useState(route.subId||'')
+  const [project,setProject]=useState(route.projectId||'')
+  const [query,setQuery]=useState('')
+  const [days,setDays]=useState('all')
+  const [limit,more]=useState(30)
+  const start=days==='all'?0:DateTime.fromMillis(now).startOf('day').minus({days:+days-1}).toMillis()
+  const list=data.sessions.filter(s=>s.at>=start&&(!sub||s.subId===sub)&&(!project||s.projectId===project)&&
+    [s.title,s.note,s.subName,s.projectName].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
+  const label=list.reduce((n,s)=>n+s.minutes,0)
+  const filtered=query||days!=='all'||sub||project
+  const subLabels=new Map<string,string>(),projectLabels=new Map<string,string>()
+  for(const s of data.sessions){
+    subLabels.set(s.subId,s.subName)
+    if(s.projectId)projectLabels.set(s.projectId,s.projectName)
+  }
+  for(const s of data.subs)subLabels.set(s.id,s.name)
+  for(const p of data.projects)projectLabels.set(p.id,p.name)
+  const clear=()=>{setSub('');setProject('');setDays('all');setQuery('');more(30);go('sessions')}
+  return <>
+    <div className="page-controls log-controls">
+      <SearchField value={query} onChange={setQuery} placeholder="搜索会话标题或笔记"/>
+      <div className="log-filters">
+        <Select value={sub} onChange={e=>setSub(e.target.value)} aria-label="筛选订阅">
+          <option value="">全部订阅</option>
+          {Array.from(subLabels).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </Select>
+        <Select value={project} onChange={e=>setProject(e.target.value)} aria-label="筛选项目">
+          <option value="">全部项目</option>
+          {Array.from(projectLabels).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </Select>
+        <Select value={days} onChange={e=>setDays(e.target.value)} aria-label="筛选日期">
+          <option value="all">全部时间</option><option value="1">今天</option><option value="7">近 7 天</option><option value="30">近 30 天</option>
+        </Select>
+      </div>
+    </div>
+    <section className="card session-card">
+      <div className="card-title"><h2>{list.length} 次会话 <small>共 {label>=60?Math.floor(label/60)+' 小时 ':''}{label%60} 分钟</small></h2>
+        {filtered&&<button className="text-btn" onClick={clear}>清除筛选</button>}</div>
+      {list.length?<SessionList sessions={list.slice(0,limit)}/>:<Empty title={filtered?'未找到符合条件的会话':'还没有会话'} icon={MessageSquareText}
+        action={!filtered?()=>open({type:stats.active.length?'session':'subscription'}):undefined} label={stats.active.length?'记录会话':'添加订阅'}/>}
+      {list.length>limit&&<button className="load-more" onClick={()=>more(limit+30)}>加载更多</button>}
+    </section>
+  </>
+}

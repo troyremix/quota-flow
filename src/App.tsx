@@ -1,0 +1,221 @@
+import {useCallback,useEffect,useRef,useState} from 'react'
+import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
+import {AppContext, type Controller, type Modal, type Page, type Route, useApp} from './context'
+import {analyze, dayName, reconcile} from './core/quota'
+import {dataSchema} from './core/schema'
+import {privateSync, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
+import {Home} from './components/Home'
+import {Subscriptions, Projects, Sessions} from './components/Pages'
+import {Modals} from './components/Modals'
+import avatar from './art/avatar.svg'
+
+const pages=[
+  {id:'home',title:'额度总览',nav:'总览',icon:LayoutGrid},
+  {id:'subscriptions',title:'我的订阅',nav:'订阅',icon:CreditCard},
+  {id:'projects',title:'我的项目',nav:'项目',icon:FolderKanban},
+  {id:'sessions',title:'会话历史',nav:'会话',icon:MessageSquareText},
+] as const
+
+function currentRoute():Route{
+  const [page,filter,id]=location.hash.slice(1).split('/')
+  if(!pages.some(x=>x.id===page)) return {page:'home'}
+  return {page:page as Page,projectId:filter==='project'?id:undefined,subId:filter==='sub'?id:undefined}
+}
+
+function Navigation(){
+  const {go,route,open,space,stats,status}=useApp()
+  const nav=pages.map(({id,icon:Icon,nav})=><button key={id} onClick={()=>go(id)}
+    aria-current={route.page===id?'page':undefined} className={'nav-item'+(route.page===id?' active':'')}>
+    <Icon size={19} strokeWidth={1.9}/><span>{nav}</span>
+  </button>)
+  const alert=status==='conflict'||status==='offline'
+  return <>
+    <header className="topbar"><div className="frame topbar-in">
+      <button className="brand" aria-label="QuotaFlow 首页" onClick={()=>go('home')}>
+        <img alt="" src="./icons/quota.svg"/><span>Quota<span>Flow</span></span>
+      </button>
+      <nav className="desktop-nav" aria-label="主导航">{nav}</nav>
+      <div className="head-tools">
+        <button className="icon-btn bell" onClick={()=>open({type:'notifications'})} title="额度提醒" aria-label="额度提醒">
+          <Bell size={21}/>{stats.warning.length>0&&<i/>}
+        </button>
+        <button className="icon-btn settings" title="设置" aria-label="设置" onClick={()=>open({type:'settings'})}><Settings size={21}/></button>
+        <span className="sep"/>
+        <button className="profile" onClick={()=>open({type:'workspaces'})} title="切换空间">
+          <span className="avatar"><img src={avatar} alt=""/>{alert&&<i/>}</span>
+          <span>{space==='demo'?'示例空间':'我的空间'}</span><ChevronDown size={15}/>
+        </button>
+      </div>
+    </div></header>
+    <nav className="bottom-nav" aria-label="底部导航">
+      {nav.slice(0,2)}
+      <button className="new" aria-label="快速添加" onClick={()=>open({type:'new'})}><Plus size={26} strokeWidth={2.4}/></button>
+      {nav.slice(2)}
+    </nav>
+  </>
+}
+
+function Header(){
+  const {route,now,open,stats,status,space}=useApp()
+  const page=route.page
+  const add=()=>{
+    if(page==='projects') open({type:'project'})
+    else if(page==='subscriptions'||!stats.active.length)open({type:'subscription'})
+    else open({type:'session',projectId:route.projectId,subId:route.subId})
+  }
+  const action=page==='projects'?'新建项目':page==='subscriptions'||!stats.active.length?'添加订阅':'记录会话'
+  return <>
+    {space==='personal'&&(status==='conflict'||status==='offline')&&<button className="sync-banner" onClick={()=>open({type:'sync'})}><WifiOff size={16}/>
+      {status==='conflict'?'其他设备也有修改，点此选择要保留的版本':'当前修改已保存在本机，点此检查同步'}</button>}
+    <div className="page-heading">
+      <div className="page-label"><h1>{pages.find(p=>p.id===page)?.title}</h1>
+        {page==='home'&&<span className="date"><CalendarDays size={16}/>{dayName(now)}</span>}
+      </div>
+      <div className="heading-actions">
+        {(page==='home'||page==='subscriptions')&&stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
+          <RefreshCw size={17}/>更新额度
+        </button>}
+        <button className={'btn primary'+(page==='home'?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
+      </div>
+    </div>
+  </>
+}
+
+function Dashboard({initial}:{initial:Book}){
+  const [book,setBook]=useState(initial)
+  const bookRef=useRef(initial)
+  const [status,setStatus]=useState<Controller['status']>(privateSync?'syncing':'local')
+  const [now,setNow]=useState(Date.now)
+  const [route,setRoute]=useState<Route>(currentRoute)
+  const [dialogs,show]=useState<Modal[]>([])
+  const [toast,setToast]=useState('')
+  const [updateReady,setUpdateReady]=useState(false)
+  const timer=useRef<number>(0)
+  const busy=useRef(false)
+  const dialogOpen=dialogs.length>0
+  const {active:space}=book
+  const raw=book[space].ledger
+  const data=reconcile(raw,now)
+  const stats=analyze(data,now)
+  const open=(m:Modal)=>show(d=>[...d,m])
+  const back=()=>show(d=>d.slice(0,-1))
+  const close=useCallback(()=>show([]),[])
+  const notify=useCallback((msg:string)=>{
+    setToast(msg)
+    window.clearTimeout(timer.current)
+    timer.current=window.setTimeout(()=>setToast(''),3200)
+  },[])
+  const replace=useCallback((next:Book)=>{bookRef.current=next;setBook(next)},[])
+  const go=(page:Page,filter?:Omit<Route,'page'>)=>{
+    const suffix=filter?.projectId?'/project/'+filter.projectId:filter?.subId?'/sub/'+filter.subId:''
+    const hash='#'+page+suffix
+    if(location.hash!==hash) history.pushState(null,'',hash)
+    setRoute({page,...filter})
+    close()
+    window.scrollTo(0,0)
+  }
+  const select=(active:Space)=>{
+    replace({...bookRef.current,active})
+    void selectSpace(active)
+    go('home')
+  }
+  const sync=useCallback(async (mode?:'local'|'remote')=>{
+    if(!privateSync||busy.current) return
+    busy.current=true
+    const previous=bookRef.current.personal
+    setStatus('syncing')
+    try{
+      const remote=await syncDoc(previous,mode)
+      if(bookRef.current.personal.stamp!==previous.stamp){
+        setStatus('syncing')
+        window.setTimeout(()=>void sync(),250)
+        return
+      }
+      if(remote.conflict){setStatus('conflict');return}
+      if(remote.ledger && (remote.rev!==previous.rev || previous.dirty || mode)){
+        const personal=await storeDoc('personal',previous,{ledger:remote.ledger,rev:remote.rev,dirty:false,lastSync:Date.now()})
+        const current=bookRef.current
+        let active=current.active
+        if(!previous.rev && !previous.dirty && active==='demo' && personal.ledger.subs.length>0){
+          active='personal'
+          void selectSpace('personal')
+        }
+        replace({...current,personal,active})
+      }
+      setStatus('synced')
+      if(mode){close();notify('已完成同步')}
+    }catch{setStatus('offline')}
+    finally{busy.current=false}
+  },[close,notify,replace])
+
+  // All edits are written to IndexedDB first. Stale writes fail instead of
+  // silently replacing a newer document from another window.
+  const save:Controller['save']=async (ledger,message,target=space,keepOpen=false)=>{
+    if(book[target].stamp!==bookRef.current[target].stamp) throw new Error('数据已更新，请重新打开再保存')
+    const clean=dataSchema.safeParse(ledger)
+    if(!clean.success) throw new Error('数据格式有误，请检查填写的数值和时间')
+    const doc=await storeDoc(target,book[target],{ledger:reconcile(clean.data,Date.now()),dirty:target==='personal'&&privateSync})
+    replace({...bookRef.current,[target]:doc,active:target})
+    if(target!==space){void selectSpace(target);go('home')}
+    if(!keepOpen)close()
+    setNow(Date.now())
+    notify(message+(target==='demo'?' · 示例空间':''))
+    if(target==='personal') void sync()
+  }
+  useEffect(()=>{
+    const update=()=>setUpdateReady(true)
+    const nav=()=>{close();setRoute(currentRoute());window.scrollTo(0,0)}
+    if(location.hash==='#sessions/new' || location.hash==='#subscriptions/update'){
+      const m=location.hash==='#sessions/new'?'session':'editUsage'
+      history.replaceState(null,'','#'+currentRoute().page)
+      show([initial[initial.active].ledger.subs.length?{type:m}:{type:'subscription'}])
+    }
+    window.addEventListener('popstate',nav)
+    window.addEventListener('quota-update',update)
+    return ()=>{window.removeEventListener('popstate',nav);window.removeEventListener('quota-update',update)}
+  },[close,initial])
+
+  useEffect(()=>{
+    const refresh=async()=>{
+      if(document.hidden)return
+      setNow(Date.now())
+      if(dialogOpen||busy.current) return
+      const latest=await readBook()
+      if(bookRef.current.personal.stamp!==latest.personal.stamp || bookRef.current.demo.stamp!==latest.demo.stamp)
+        replace({...latest,active:bookRef.current.active})
+      void sync()
+    }
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('online',refresh)
+    window.addEventListener('pageshow',refresh)
+    if(!dialogOpen) void sync()
+    const id=window.setInterval(refresh,60000)
+    const tick=window.setInterval(()=>{if(!document.hidden)setNow(Date.now())},15000)
+    return ()=>{
+      document.removeEventListener('visibilitychange',refresh)
+      window.removeEventListener('online',refresh)
+      window.removeEventListener('pageshow',refresh)
+      clearInterval(id)
+      clearInterval(tick)
+    }
+  },[dialogOpen,sync,replace])
+
+  const modal=dialogs[dialogs.length-1]||null
+  return <AppContext.Provider value={{route,go,open,back,close,modal,data,myData:reconcile(book.personal.ledger,now),now,space,stats,save,select,notify,sync,status,lastSync:book.personal.lastSync}}>
+    <Navigation/>
+    <main className="frame"><Header/>
+      {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}
+    </main>
+    {updateReady&& !dialogOpen &&<div className="update-prompt">新版本已就绪<button onClick={()=>location.reload()}>立即刷新</button><button onClick={()=>setUpdateReady(false)}>稍后</button></div>}
+    {modal&&<Modals key={dialogs.length+modal.type} modal={modal}/>}
+    <div className={'toast'+(toast?' visible':'')} role="status">{toast&&<><Check size={17}/>{toast}</>}</div>
+  </AppContext.Provider>
+}
+
+export default function App(){
+  const [initial,set]=useState<Book>()
+  const [error,fail]=useState(false)
+  useEffect(()=>{readBook().then(set).catch(()=>fail(true))},[])
+  if(!initial)return <section className="loading"><img src="./icons/quota.svg" width={48} alt="QuotaFlow"/>{error?<><h2>暂时无法打开数据</h2><p>请检查浏览器的本地存储权限和剩余空间。</p><button className="btn primary" onClick={()=>location.reload()}>重新尝试</button></>:<span>正在打开 QuotaFlow…</span>}</section>
+  return <Dashboard initial={initial}/>
+}

@@ -1,0 +1,41 @@
+{
+  "name": "quota-flow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "build": "npm run check && vite build && node scripts/pwa.mjs",
+    "build:private": "VITE_PRIVATE_SYNC=true npm run build && node scripts/private.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "verify": "npm run test && npm run build && node scripts/verify.mjs",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@lobehub/icons-static-svg": "1.107.0",
+    "idb": "^8.0.4",
+    "lucide-react": "^0.562.0",
+    "luxon": "^3.7.2",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/luxon": "^3.7.6",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.2"
+  }
+}

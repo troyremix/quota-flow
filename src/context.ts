@@ -1,0 +1,28 @@
+import {createContext,useContext} from 'react'
+import type {Project,Ledger,Session,Subscription} from './core/schema'
+import type {Space} from './core/storage'
+import type {analyze} from './core/quota'
+
+export type Page='home'|'subscriptions'|'projects'|'sessions'
+export type Route={page:Page;projectId?:string;subId?:string}
+export type Modal=
+  | {type:'subscription';sub?:Subscription}
+  | {type:'detail';id:string}
+  | {type:'editUsage';id?:string;importMode?:boolean}
+  | {type:'project';project?:Project}
+  | {type:'projectView';id:string}
+  | {type:'session';subId?:string;projectId?:string;session?:Session}
+  | {type:'sessionView';id:string}
+  | {type:'settings'|'workspaces'|'notifications'|'average'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'}
+export type Controller={
+  data:Ledger; myData:Ledger; space:Space;now:number;stats:ReturnType<typeof analyze>
+  route:Route;go:(page:Page,filter?:Omit<Route,'page'>)=>void
+  modal:Modal|null; open:(modal:Modal)=>void;back:()=>void;close:()=>void
+  save:(data:Ledger,message:string,space?:Space,keepOpen?:boolean)=>Promise<void>
+  select:(space:Space)=>void;notify:(message:string)=>void
+  status:'local'|'syncing'|'offline'|'synced'|'conflict';lastSync:number
+  sync:(mode?:'local'|'remote')=>void
+}
+
+export const AppContext=createContext<Controller|null>(null)
+export const useApp=()=>useContext(AppContext)!

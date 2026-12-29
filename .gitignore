@@ -1,0 +1,16 @@
+node_modules
+dist
+.DS_Store
+*.log
+.env*
+!.env.example
+.wrangler
+.openai
+.sites-runtime
+coverage
+*.tsbuildinfo
+artifacts
+*.local
+
+/test-results/
+/playwright-report/
