@@ -10,7 +10,7 @@ const iso=z.string().transform(v=>Date.parse(v)).pipe(z.number().int().nonnegati
 const repo=z.object({
   id:number,owner:z.object({id:number,login:gitLogin}),name:repoName,
   fork:z.boolean(),archived:z.boolean(),private:z.boolean(),
-  updated_at:iso,pushed_at:iso.nullable(),description:z.string().nullish(),
+  updated_at:iso,pushed_at:iso.nullable(),description:z.string().nullish(),open_issues_count:z.number().int().nonnegative().optional(),
 })
 const issue=z.object({
   state:z.enum(['open','closed']),state_reason:z.string().nullable().optional(),
@@ -135,9 +135,10 @@ export async function readRepositories(options:Options){
         if(!installed&&r.private)continue
         const key='gh_r_'+r.id
         const last=old.get(key)
-        const changed=!last||last.pushedAt!==(r.pushed_at??0)||last.updatedAt!==r.updated_at||last.name!==r.name
+        const changed=!last||last.pushedAt!==(r.pushed_at??0)||last.updatedAt!==r.updated_at||last.name!==r.name||
+          last.openCount!==r.open_issues_count||last.private!==r.private
         rows.set(key,{id:key,name:r.name,private:r.private,description:r.description?.trim().slice(0,600)??'',
-          fork:r.fork,archived:r.archived,updatedAt:r.updated_at,pushedAt:r.pushed_at??0,board:null,
+          fork:r.fork,archived:r.archived,updatedAt:r.updated_at,pushedAt:r.pushed_at??0,board:null,openCount:r.open_issues_count,
           sampledAt:last?.sampledAt??0,details:last?.details??null,incomplete:changed||!!last?.incomplete})
       }
       if(!hasNext(response))return
@@ -149,8 +150,12 @@ export async function readRepositories(options:Options){
   await load(false)
   if(token)await load(true)
   if(rows.size>600)throw new RemoteFailure(413)
-  const todo=[...rows.values()].filter(p=>options.force||p.incomplete||now-p.sampledAt>=(token?10:180)*age)
-    .sort((a,b)=>Number(a.fork||a.archived)-Number(b.fork||b.archived)||a.sampledAt-b.sampledAt||b.pushedAt-a.pushedAt)
+  // A manual refresh checks the index immediately. Reserve the anonymous
+  // quota for changed repositories, including issue and PR transitions.
+  const recheck=token?(options.force?0:5):options.force?45:90
+  const todo=[...rows.values()].filter(p=>p.incomplete||now-p.sampledAt>=recheck*age)
+    .sort((a,b)=>Number(b.incomplete)-Number(a.incomplete)||Number(a.fork||a.archived)-Number(b.fork||b.archived)||
+      a.sampledAt-b.sampledAt||b.pushedAt-a.pushedAt)
   const details=async(p:GitProject)=>{
     const root='/repos/'+account+'/'+p.name
     const before=old.get(p.id)
@@ -170,7 +175,7 @@ export async function readRepositories(options:Options){
       if(e instanceof RemoteFailure&&e.status===410)Object.assign(d,workCounts([]))
       else incomplete=true
     }
-    if(options.force||!samePush||d.commits===null||before?.incomplete){
+    if(!samePush||d.commits===null||before?.incomplete||before?.name!==p.name){
       try{
         const response=await call(root+'/commits?per_page=1')
         const list=commits.parse(await json(response))
@@ -183,7 +188,7 @@ export async function readRepositories(options:Options){
         else incomplete=true
       }
     }
-    if(!d.issues?.total&&d.commits!==0&&(options.force||!samePush||!d.checklist||before?.incomplete)){
+    if(!d.issues?.total&&d.commits!==0&&(!samePush||!d.checklist||before?.incomplete||before?.details?.issues?.total)){
       try{
         let r:Response
         if(p.private){

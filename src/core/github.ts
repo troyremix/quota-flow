@@ -18,7 +18,7 @@ export const gitProject=z.object({
   name:z.string().min(1).max(160),description:z.string().max(600),private:z.boolean(),
   archived:z.boolean(),fork:z.boolean(),updatedAt:count,pushedAt:count,
   board:count.positive().nullable(),details:repositoryDetails.nullable(),
-  sampledAt:count,incomplete:z.boolean(),
+  sampledAt:count,incomplete:z.boolean(),openCount:count.optional(),
 }).refine(p=>p.board===null?p.id.startsWith('gh_r_')&&repoName.safeParse(p.name).success:p.id.startsWith('gh_b_'))
 export type GitProject=z.infer<typeof gitProject>
 export const gitCatalog=z.object({
@@ -70,7 +70,7 @@ export function projectGithub(ledger:Ledger,catalog:GitCatalog|null){
     if((!source&&locals.has(id))||links.has(id))continue
     const metric=measurement(item,choice)
     const project:Project={
-      id,name:source?.name??Array.from(item.name).slice(0,64).join(''),
+      id,name:source?.name??item.name.slice(0,64).replace(/[\uD800-\uDBFF]$/,''),
       description:source?.description||item.description,icon:source?.icon??(item.board?'box':'code'),
       color:source?.color??(item.board?'purple':'blue'),
       progress:metric.value??0,
@@ -93,19 +93,22 @@ export function setGitChoice(ledger:Ledger,id:string,choice:GitChoice){
 // Strip virtual rows when saving an unrelated change. A progress update
 // during a session becomes a deliberate override, including an explicit 0.
 export function withoutGithub(data:Ledger,links:ProjectLinks,base:Ledger):Ledger{
-  if(!links.size)return data
+  if(!links.size||data.projects===base.projects)return data
   let result=data
   const original=new Map(base.projects.map(p=>[p.id,p]))
   const virtual=new Set<string>()
   const edited=new Map<string,Project>()
   for(const p of data.projects){
     const l=links.get(p.id)
-    if(!l){edited.set(p.id,p);continue}
+    // A backup and the manual project editor contain the original rows,
+    // even when one of them shares an ID with a currently linked view.
+    if(!l||(l.source&&p!==l.project)){edited.set(p.id,p);continue}
     virtual.add(p.id)
     if(p!==l.project&&p.progress!==l.project.progress){
       result=setGitChoice(result,l.item.id,{...l.choice,manual:p.progress,editedAt:p.updatedAt})
     }
   }
+  if(!virtual.size)return result
   const projects=[...edited.values()].filter(p=>!original.has(p.id))
   for(const p of base.projects){
     if(virtual.has(p.id))projects.push(p)

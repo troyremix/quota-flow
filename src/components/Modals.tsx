@@ -4,10 +4,11 @@ import {SubscriptionEditor, SubscriptionDetail, UsageEditor} from './Subscriptio
 import {ProjectEditor,ProjectView,SessionEditor,SessionView} from './Work'
 import {HistoryImport} from './HistoryImport'
 import {Auxiliary} from './Settings'
+import {GitEditor,GitSettings} from './GitHub'
 import {LiveDetail,LiveSetup,LivePlan} from './Live'
 
 export function Modals({modal:m}:{modal:Modal}){
-  const {data,links,stats}=useApp()
+  const {data,links,stats,projectLinks}=useApp()
   switch(m.type){
     case 'subscription':return <SubscriptionEditor existing={m.sub}/>
     case 'live':return <LiveSetup/>
@@ -20,8 +21,16 @@ export function Modals({modal:m}:{modal:Modal}){
       return link?<LiveDetail link={link}/>:sub?<SubscriptionDetail sub={sub}/>:<LiveSetup/>
     }
     case 'editUsage':return links.size&&(!stats.manual.some(v=>!v.sub.paused)||links.has(m.id??''))?<LiveSetup/>:<UsageEditor subId={m.id} importMode={m.importMode}/>
+    case 'github':return <GitSettings failed={m.failed}/>
+    case 'githubEdit':{
+      const link=projectLinks.get(m.id)
+      return link?<GitEditor link={link}/>:<GitSettings/>
+    }
     case 'project':return <ProjectEditor existing={m.project}/>
-    case 'projectView':return <ProjectView project={data.projects.find(p=>p.id===m.id)!}/>
+    case 'projectView':{
+      const p=data.projects.find(p=>p.id===m.id)
+      return p?<ProjectView project={p}/>:<GitSettings/>
+    }
     case 'session':return <SessionEditor preset={m}/>
     case 'historyImport':return <HistoryImport/>
     case 'sessionView':return <SessionView session={data.sessions.find(s=>s.id===m.id)!}/>

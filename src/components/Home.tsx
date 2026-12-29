@@ -15,7 +15,8 @@ const ticks=Array.from({length:100},(_,i)=>({
   color:'hsl('+(223-35*i/99)+' 94% '+(58-13*i/99)+'%)',
 }))
 function Summary(){
-  const {stats,open,data,go}=useApp()
+  const {stats,open,data,go,projectLinks}=useApp()
+  const pending=[...projectLinks.values()].some(p=>p.value===null)
   const {availableCount,plans,average,today}=stats
   const pct=average===null?'—':displayPercent(average).replace('%','')
   return <section className="card summary">
@@ -31,7 +32,7 @@ function Summary(){
     <div className="hero-stats">
       <button onClick={()=>go('subscriptions')}><span>可用订阅</span><strong>{availableCount}<small> / {plans.length}</small></strong></button>
       <button onClick={()=>open({type:'stats'})}><span>今日重置</span><strong>{today}<small> 次</small></strong></button>
-      <button onClick={()=>go('projects')}><span>进行中项目</span><strong>{data.projects.filter(p=>p.progress<100).length}<small> 个</small></strong></button>
+      <button onClick={()=>go('projects')}><span>{pending?'我的项目':'进行中项目'}</span><strong>{pending?data.projects.length:data.projects.filter(p=>p.progress<100).length}<small> 个</small></strong></button>
     </div>
   </section>
 }

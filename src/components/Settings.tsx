@@ -1,5 +1,5 @@
 import {useState,type ReactNode} from 'react'
-import {Archive, Bell, CalendarPlus, Check, ChevronRight, CircleHelp, ClipboardPaste, Clock3, CloudCheck, CreditCard, Database, Download, FileJson, FolderKanban, Home, MessageSquareText, Monitor, Plus, RefreshCw, RotateCcw, Settings2, Share, Smartphone, Sparkles, SquareStack, Upload, UserRound, type LucideIcon} from 'lucide-react'
+import {Archive, Bell, CalendarPlus, Check, ChevronRight, CircleHelp, ClipboardPaste, Clock3, CloudCheck, CreditCard, Database, Download, FileJson, FolderKanban, GitBranch, Home, MessageSquareText, Monitor, Plus, RefreshCw, RotateCcw, Settings2, Share, Smartphone, Sparkles, SquareStack, Upload, UserRound, type LucideIcon} from 'lucide-react'
 import {useApp,type Modal} from '../context'
 import {countdown,dateStamp,shortDate,startOfDay} from '../core/quota'
 import {backupFile,download,privateSync,readBackup} from '../core/storage'
@@ -172,6 +172,7 @@ export function Auxiliary({type}:{type:Modal['type']}){
       <div className="setting-list">
         <Line icon={SquareStack} title={space==='demo'?'示例空间':'我的空间'} detail={space==='demo'?'示例不会混入你的个人记录，点击切换':'切换空间'} click={()=>open({type:'workspaces'})}/>
         <Line icon={Monitor} title="自动同步" detail={live.feed?'已配对 Windows · 管理额度来源':privateSync?'连接 Windows，读取 Codex 和 Google AI':'前往私密版连接 Windows'} click={()=>open({type:'live'})}/>
+        {privateSync&&space==='personal'&&<Line icon={GitBranch} title="GitHub 项目" detail="发现仓库、同步进度和管理授权" click={()=>open({type:'github'})}/>}
         <Line icon={privateSync?CloudCheck:Database} title="数据与同步" detail={!privateSync?'仅此设备':status==='conflict'?'需要确认版本':'个人空间通过当前账号同步'} click={()=>open({type:'sync'})}/>
         <Line icon={FileJson} title="备份与迁移" detail="导出、分享或恢复 JSON 文件" click={()=>open({type:'backup'})}/>
       </div>

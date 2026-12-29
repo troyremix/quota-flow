@@ -5,6 +5,8 @@ import {dayName, reconcile} from './core/quota'
 import {dashboardStats,projectFeed,withoutReadings} from './core/projection'
 import {firstConnection,useLive} from './core/useLive'
 import {LIFETIME} from './core/live'
+import {useGitHub} from './core/useGitHub'
+import {projectGithub,withoutGithub} from './core/github'
 import {LiveStrip,RefreshButton} from './components/Live'
 import {dataSchema} from './core/schema'
 import {privateSync, SizeLimitError, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
@@ -96,6 +98,7 @@ function Dashboard({initial}:{initial:Book}){
   const now=clock+(privateSync?live.offset:0)
   const [route,setRoute]=useState<Route>(currentRoute)
   const [dialogs,show]=useState<Modal[]>([])
+  const [githubPrompt,promptGitHub]=useState<Modal>()
   const [toast,setToast]=useState('')
   const [updateReady,setUpdateReady]=useState(false)
   const timer=useRef<number>(0)
@@ -108,7 +111,9 @@ function Dashboard({initial}:{initial:Book}){
   const base=useMemo(()=>reconcile(raw,now),[raw,now])
   const myData=useMemo(()=>space==='personal'?base:reconcile(book.personal.ledger,now),[space,base,book.personal.ledger,now])
   const feed=space==='personal'?live.feed:null
-  const {data,links}=useMemo(()=>projectFeed(base,feed,now,live.status==='ready'),[base,feed,now,live.status])
+  const github=useGitHub(space==='personal'&&!base.github?.paused)
+  const {data:quotaData,links}=useMemo(()=>projectFeed(base,feed,now,live.status==='ready'),[base,feed,now,live.status])
+  const {data,projectLinks}=useMemo(()=>projectGithub(quotaData,github.result?.catalog??null),[quotaData,github.result?.catalog])
   const firstRun=privateSync&&space==='personal'&&!data.subs.length&&!data.sessions.length&&!data.projects.length
   const stats=useMemo(()=>dashboardStats(data,now,links,feed),[data,now,links,feed])
   useEffect(()=>{
@@ -188,7 +193,8 @@ function Dashboard({initial}:{initial:Book}){
   // silently replacing a newer document from another window.
   const save:Controller['save']=async (ledger,message,target=space,keepOpen=false)=>{
     if(book[target].stamp!==bookRef.current[target].stamp) throw new Error('数据已更新，请重新打开再保存')
-    const clean=dataSchema.safeParse(target==='personal'?withoutReadings(ledger,links):ledger)
+    const manual=target==='personal'&&space==='personal'?withoutGithub(ledger,projectLinks,base):ledger
+    const clean=dataSchema.safeParse(target==='personal'?withoutReadings(manual,links):manual)
     if(!clean.success) throw new Error('数据格式有误，请检查填写的数值和时间')
     const doc=await storeDoc(target,book[target],{ledger:reconcile(clean.data,Date.now()),dirty:target==='personal'&&privateSync})
     replace({...bookRef.current,[target]:doc,active:target})
@@ -201,6 +207,15 @@ function Dashboard({initial}:{initial:Book}){
   useEffect(()=>{
     const update=()=>setUpdateReady(true)
     const nav=()=>{close();setRoute(currentRoute());window.scrollTo(0,0)}
+    if(privateSync&&(location.hash==='#projects/github'||location.hash==='#projects/github-error')){
+      const failed=location.hash.endsWith('-error')
+      history.replaceState(null,'','#projects')
+      if(initial.active!=='personal'){
+        replace({...bookRef.current,active:'personal'})
+        void selectSpace('personal')
+      }
+      promptGitHub({type:'github',failed})
+    }
     if(location.hash==='#sessions/new' || location.hash==='#subscriptions/update'){
       const m=location.hash==='#sessions/new'?'session':'editUsage'
       history.replaceState(null,'','#'+currentRoute().page)
@@ -209,7 +224,13 @@ function Dashboard({initial}:{initial:Book}){
     window.addEventListener('popstate',nav)
     window.addEventListener('quota-update',update)
     return ()=>{window.removeEventListener('popstate',nav);window.removeEventListener('quota-update',update)}
-  },[close,initial])
+  },[close,initial,replace])
+  // Let the account ledger initialize before the first GitHub settings form.
+  useEffect(()=>{
+    if(!githubPrompt||status==='syncing')return
+    if(!dialogOpen&&route.page==='projects'&&space==='personal')show([githubPrompt])
+    promptGitHub(undefined)
+  },[githubPrompt,status,dialogOpen,route.page,space])
 
   useEffect(()=>{
     const refresh=async()=>{
@@ -246,7 +267,7 @@ function Dashboard({initial}:{initial:Book}){
     return ()=>clearTimeout(id)
   },[stats,now])
   const modal=dialogs[dialogs.length-1]||null
-  return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,firstRun,select,notify,sync,status,lastSync:book.personal.lastSync}}>
+  return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,firstRun,github,projectLinks,select,notify,sync,status,lastSync:book.personal.lastSync}}>
     <Navigation/>
     <main className={'frame'+(route.page==='home'&&links.size?' synced-home':'')}><Header/>
       {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}

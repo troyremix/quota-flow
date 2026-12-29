@@ -2,9 +2,9 @@ import githubAppJwt from 'universal-github-app-jwt'
 import {z} from 'zod'
 import type {Database} from './api'
 import {gitLogin} from '../src/core/github'
-import {callGithub,json,type Account} from './github-client'
+import {callGithub,json,RemoteFailure,type Account} from './github-client'
 
-export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string}
+export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string;QF_GH_INITIAL?:string}
 export function configured(env:GitEnv):Account|null{
   const [login,raw]=(env.QF_GH_ACCOUNT??'').split(':')
   const id=Number(raw)
@@ -59,7 +59,7 @@ export async function installation(env:GitEnv,account:Account,row:AppRow){
   const link=await json(await callGithub('/users/'+account.login+'/installation',jwt.token))
   const data=z.object({id:z.number().int().positive(),app_id:z.number(),account:z.object({id:z.number()}),
     suspended_at:z.string().nullable()}).parse(link)
-  if(data.app_id!==app.id||data.account.id!==account.id||data.suspended_at)throw new Error('Unverified installation')
+  if(data.app_id!==app.id||data.account.id!==account.id||data.suspended_at)throw new RemoteFailure(403)
   // Pin the token to four read permissions even if the owner later expands
   // their app's grants. The short-lived token lives only in this invocation.
   const token=await json(await callGithub('/app/installations/'+data.id+'/access_tokens',jwt.token,'POST',{permissions}))

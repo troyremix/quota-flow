@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {generateKeyPairSync,randomBytes,verify} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
+import {gzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import type {Database} from '../worker/api'
 import {githubAPI} from '../worker/github'
@@ -14,7 +15,7 @@ const now=Date.parse('2026-03-25T11:00:00Z')
 const site='https://app.example.com'
 const viewer='site-owner'
 const sample={id:997,owner:{login:'dev',id:12},name:'demo',private:false,fork:false,archived:false,
-  description:'Small sample',pushed_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()}
+  description:'Small sample',open_issues_count:2,pushed_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()}
 const work=[{state:'open'},{state:'closed',state_reason:'completed'},{state:'closed',state_reason:'not_planned'},
   {state:'closed',state_reason:'duplicate'},{state:'closed',pull_request:{merged_at:'2026-03-24T00:00:00Z'}},
   {state:'open',pull_request:{merged_at:null}}]
@@ -106,6 +107,10 @@ test('manual percentages survive renames and unrelated edits, clearing them rest
   assert.equal(data.projects[0].progress,77)
   assert.equal(data.projects[0].name,p.name)
   assert.deepEqual(withoutGithub(data,projectLinks,linked),linked)
+  const renamed={...linked,projects:[{...p,name:'New local name',progress:7}]}
+  assert.deepEqual(withoutGithub(renamed,projectLinks,linked),renamed)
+  assert.deepEqual(withoutGithub({...linked,projects:[]},projectLinks,linked).projects,[])
+  assert.equal(projectGithub(renamed,catalog).data.projects[0].progress,77)
   item.name='renamed'
   assert.equal(projectGithub(linked,catalog).data.projects[0].progress,77)
   const reset=setGitChoice(linked,item.id,{localId:p.id})
@@ -181,4 +186,103 @@ test('real GitHub App handshake shape binds state to the owner, encrypts the key
   assert.equal((await githubAPI(request('forget'),env,now+91000)).status,200)
   assert.equal(sql.prepare('SELECT count(*) AS n FROM github_apps').get()?.n,0)
   assert.doesNotMatch(JSON.stringify(sql.prepare('SELECT * FROM github_catalogs').all()),/example-secret/)
+})
+
+test('refresh checks changed repositories, fetches all issue pages and avoids repeat work when nothing changed',async t=>{
+  let opened=1,fetches=0
+  const body='- [x] done\n- [ ] new'
+  const history:string[]=[]
+  simulated(t,url=>{
+    fetches++
+    history.push(url.pathname)
+    if(url.pathname==='/users/dev/repos')return Response.json([{...sample,open_issues_count:opened}])
+    if(url.pathname.endsWith('/issues')){
+      if(!opened)return Response.json([])
+      return url.searchParams.get('page')==='2'?Response.json([{state:'closed'}]):
+        Response.json([{state:'open'}],{headers:{link:'<https://api.github.com/repos/dev/demo/issues?page=2>; rel="next"'}})
+    }
+    if(url.host==='raw.githubusercontent.com')return new Response(body)
+    return repoReply(url)
+  })
+  const opts={login:'dev',id:12,now}
+  const first=await readRepositories(opts)
+  assert.equal(first.catalog.projects[0].details?.commits,18)
+  assert.equal(first.catalog.projects[0].details?.issues?.total,2)
+  assert.equal(first.catalog.projects[0].details?.issues?.done,1)
+  assert.equal(fetches,4)
+  const second=await readRepositories({...opts,force:true,now:now+100000,previous:first.catalog})
+  assert.equal(second.catalog.limited,false)
+  assert.equal(fetches,5)
+  opened=0
+  const third=await readRepositories({...opts,now:now+200000,previous:second.catalog})
+  assert.equal(history.filter(p=>p.endsWith('/commits')).length,1)
+  assert.equal(fetches,8)
+  assert.equal(measurement(third.catalog.projects[0]).label,'README 任务')
+  assert.equal(measurement(third.catalog.projects[0]).value,50)
+})
+test('rate limits keep the last successful catalog with its original timestamp, including during a manual retry',async t=>{
+  const {env,sql}=setup()
+  let limit=false,calls=0
+  const at=Date.now()
+  const until=Math.ceil(at/1000)+7200
+  simulated(t,url=>{
+    calls++
+    return limit?new Response(null,{status:403,headers:{'X-RateLimit-Remaining':'0','X-RateLimit-Reset':String(until)}}):repoReply(url)
+  })
+  const ready=await response(await githubAPI(request(),env,at))
+  assert.ok(ready.catalog)
+  limit=true
+  const limited=await response(await githubAPI(request('refresh'),env,at+300001))
+  assert.equal(limited.warning,'rate')
+  assert.equal(limited.retryAt,until*1000)
+  assert.deepEqual(limited.catalog,ready.catalog)
+  const count=calls
+  await response(await githubAPI(request('refresh'),env,at+400001))
+  assert.equal(calls,count)
+  limit=false
+  const recovered=await response(await githubAPI(request(),env,until*1000+100))
+  assert.equal(recovered.warning,null)
+  assert.equal(recovered.catalog?.at,until*1000+100)
+  assert.equal(sql.prepare('SELECT lock_until FROM github_catalogs').get()?.lock_until,0)
+})
+test('a truncated issue list is never interpreted as a complete project and does not zero out prior data',async t=>{
+  let partial=false
+  simulated(t,url=>partial&&url.pathname.endsWith('/issues')?Response.json([{state:'closed'}],
+    {headers:{link:'<https://api.github.com/repos/dev/demo/issues?page=2>; rel="next"'}}):repoReply(url))
+  const base={login:'dev',id:12,now}
+  const ready=await readRepositories(base)
+  partial=true
+  const limited=await readRepositories({...base,now:now+86400000,previous:ready.catalog})
+  assert.equal(limited.catalog.limited,true)
+  assert.equal(limited.catalog.projects[0].incomplete,true)
+  assert.equal(limited.catalog.projects[0].sampledAt,now)
+  assert.deepEqual(limited.catalog.projects[0].details?.issues,{done:1,total:2})
+  const cold=await readRepositories(base)
+  assert.equal(cold.catalog.projects[0].details?.issues,null)
+  assert.equal(measurement(cold.catalog.projects[0]).value,null)
+})
+
+test('first public cache import checks the account, freshness and visibility and preserves GitHub backoff',async t=>{
+  const {env,sql}=setup()
+  const at=Date.now(),until=at+3600000
+  let calls=0
+  simulated(t,url=>{calls++;return repoReply(url)})
+  const {catalog}=await readRepositories({login:'dev',id:12,now:at})
+  assert.equal(calls,3)
+  sql.prepare('INSERT INTO github_catalogs(scope,retry_at) VALUES(?,?)').run('gh:12:public',until)
+  const encode=(data:unknown)=>gzipSync(JSON.stringify(data)).toString('base64')
+  for(const v of [{...catalog,login:'someone'},{...catalog,projects:[{...catalog.projects[0],private:true}]},
+      {...catalog,at:at-86400000},{...catalog,at:at+3600000},{...catalog,limited:true}]){
+    env.QF_GH_INITIAL=encode(v)
+    assert.equal((await response(await githubAPI(request(),env,at+1000))).catalog,null)
+  }
+  env.QF_GH_INITIAL=encode(catalog)
+  const ready=await response(await githubAPI(request(),env,at+2000))
+  assert.deepEqual(ready.catalog,catalog)
+  assert.equal(ready.retryAt,until)
+  assert.equal(ready.warning,'rate')
+  delete env.QF_GH_INITIAL
+  const retained=await response(await githubAPI(request('refresh'),env,at+600000))
+  assert.deepEqual(retained.catalog,catalog)
+  assert.equal(calls,3)
 })

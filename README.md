@@ -9,6 +9,22 @@
   <img src="docs/desktop.png" alt="电脑上的 QuotaFlow 示例空间" width="75%">
 </p>
 
+## 在私密版同步 GitHub 项目
+
+<p align="center">
+  <img src="docs/github.png" alt="GitHub 项目列表，示例数据" width="29%">
+  <img src="docs/github-edit.png" alt="手动修正进度，示例数据" width="29%">
+</p>
+
+打开私密版「我的空间 → 项目」，云端会发现已配置账号名下的公开仓库。进入项目页或从后台回到应用时会检查上次读取时间。持续在前台使用时约每 5 分钟检查一次，所有设备共享服务端缓存。关掉 Windows 电脑也能用。关闭应用后没有后台轮询，下一次打开会检查更新。GitHub Pages 本机版和示例空间不访问 GitHub 项目接口。
+
+- **查看进度**。点项目名称，查看默认分支的提交数、最近提交、Issues、PR、里程碑及关联会话。进度按已完成的 Issues 除以有效 Issues 总数计算，排除 PR、重复项和已关闭且不计划处理的任务。可以改为跟踪一个里程碑。没有有效 Issues 时，尝试读取 README 的勾选清单。无可计数任务时显示「待评估」，提交次数仅表示活动量。
+- **修正进度**。点右侧数字或「待评估」，选「手动修正」并保存。也可在记录会话时修正。手动值会跨设备同步，后续提交不会覆盖它。切回「自动同步」并保存，即可重新按任务计算。操作只影响 QuotaFlow。
+- **整理项目**。默认隐藏 Fork 和已归档项目。点上方 GitHub 可管理显示范围、隐藏单个项目或暂停同步。通过「关联已有项目」保留原有名称和会话。仓库改名不影响关联。解除关联后原始项目进度重新显示，已归入的会话仍留在原项目中。
+- **连接私有仓库**。在「项目 → GitHub → 在 GitHub 上授权」中，使用仓库所属账号点 Create GitHub App，选好仓库后点 Install。应用仅请求元数据、内容、Issues 和 PR 的读取权限。选定仓库时，以后新增的私有仓库需要在 GitHub 中加入授权范围。GitHub 允许读取的个人 Projects 看板按任务完成状态单独展示。权限不足时显示说明，仓库可继续同步。
+- **数据与权限**。服务端使用短期安装凭证，应用私钥加密保存。云端缓存仓库元数据和任务统计，客户端仅缓存公开仓库的同步结果。个人账本和备份含项目偏好、手动进度以及记录会话时保存的项目名称，不含密钥或 GitHub 代码。点「移除连接」可清除私有项目缓存和应用密钥。要撤销 GitHub 的安装，请在 [GitHub 应用设置](https://github.com/settings/installations) 中卸载。
+- **同步限制**。公开读取使用 GitHub 的共享匿名请求额度，授权后使用独立额度。遇到限流会保留上次读数并显示重试时间。仓库有变化时优先更新，未变化的任务会定期复查。单次同步有请求预算，暂时不完整的数据会标注待更新。每个仓库最多处理 1,000 条 Issues 与 PR，最多显示 25 个有任务的里程碑。仅尝试读取前 30 个看板，每个看板超过 100 项时不使用不完整的计数。
+
 ## 自动读取 Codex 与 Google AI
 
 [安装或修复 Windows 助手](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe) · [Windows x64 便携版](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip) · [源码](desktop/) · [软件包与校验文件](https://github.com/troyremix/quota-flow/releases/latest)
@@ -75,6 +91,8 @@ npm run test:browser
 ```
 
 `npm run verify` 包含单元测试、TypeScript 检查、Vite 构建和 PWA 资源校验。浏览器测试使用生产包和仓库子路径，覆盖移动 WebKit、平板、桌面 Chromium、深色模式、横屏、跨天日程对齐、数据持久化与离线重新打开。
+
+私密版需要可信的登录网关和 D1 数据库（迁移见 `drizzle/`）。网关必须校验并覆盖身份头 `oai-authenticated-user-id`。在服务端设置 `QF_GH_ACCOUNT`（GitHub 登录名和数字用户 ID，以英文冒号分隔）、`QF_GH_VIEWER`（私密版所有者的网关用户 ID）和 `QF_GH_KEY`（32 个随机字节的 Base64，作为机密保存）。部署后保持加密密钥稳定。不要把密钥写进仓库、前端环境变量或聊天记录。未配置 GitHub 时仍可使用手动项目。
 
 Windows 助手的协议和隐私测试使用 .NET 8 SDK，可运行 `dotnet run --project desktop/Tests -c Release`。Windows 工作流还会检查未登录的官方 CLI、隐藏窗口后的 WebView2 通信，编译 .NET Framework 4.8 版并解压运行自检。自行部署时，应将 `desktop/Core/Location.cs` 中的站点指纹改为目标 HTTPS 源地址（不带路径或末尾斜杠）的 SHA-256，再自行构建。
 

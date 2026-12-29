@@ -96,3 +96,11 @@ export function QuotaFields({q,set,remove,index}:{q:Quota;set:(q:Quota)=>void;re
     </div>}
   </div>
 }
+
+export function ProgressField({value,update}:{value:number;update:(n:number)=>void}){
+  return <div className="progress-field">
+    <div className="form-between"><span>项目进度</span><NumberBox label="进度百分比" value={value} max={100} whole unit="%" onChange={n=>update(n||0)}/></div>
+    <input type="range" min={0} max={100} aria-label="项目进度" value={value}
+      onChange={e=>update(+e.target.value)} style={{'--fill':value+'%'} as React.CSSProperties}/>
+  </div>
+}

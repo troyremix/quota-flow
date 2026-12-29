@@ -17,13 +17,33 @@ const blank=(now:number):GitResponse=>({
   catalog:null,state:'unconfigured',canInstall:false,installUrl:null,boards:'unknown',warning:null,retryAt:0,now,
 })
 
+// Optional first import for a public account when the shared anonymous
+// budget is exhausted. Preserve the API retry window, never replace a fresh
+// catalog, never load a private repository or write to an installation scope.
+async function initialCache(env:GitEnv,account:Account,now:number,row:CacheRow|null){
+  const seed=env.QF_GH_INITIAL
+  if(!seed||seed.length>8192||!row||row.lock_until>now||row.retry_at<=now)return row
+  try{
+    const bytes=Uint8Array.from(atob(seed),c=>c.charCodeAt(0))
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    const catalog=gitCatalog.parse(await new Response(stream).json())
+    if(catalog.login!==account.login||catalog.at<=row.refreshed||catalog.at>now||now-catalog.at>86400000||
+      catalog.limited||!catalog.projects.length||catalog.projects.some(p=>p.private||p.board||p.incomplete||!p.details))return row
+    const payload=JSON.stringify({catalog,boards:'unknown',installUrl:null})
+    const saved=await env.DB.prepare('UPDATE github_catalogs SET refreshed=?,payload=? WHERE scope=? AND refreshed=? AND lock_until<=? AND retry_at>?')
+      .bind(catalog.at,payload,getScope(account),row.refreshed,now,now).run()
+    return saved.meta.changes?{...row,refreshed:catalog.at,payload}:row
+  }catch{return row}
+}
+
 // The service-only public check and the signed-in app use the very same
 // catalog. No visitor identity, preferences or private reads enter that cache.
 async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App):Promise<GitResponse>{
   const scope=getScope(account,app)
   const db=env.DB
-  const row=await db.prepare('SELECT refreshed,lock_until,retry_at,payload FROM github_catalogs WHERE scope=?')
+  const savedRow=await db.prepare('SELECT refreshed,lock_until,retry_at,payload FROM github_catalogs WHERE scope=?')
     .bind(scope).first<CacheRow>()
+  const row=app?savedRow:await initialCache(env,account,now,savedRow)
   const cache=cacheSchema.safeParse(row&&JSON.parse(row.payload))
   const result:GitResponse={...blank(now),...(cache.success?cache.data:{}),state:app?'connected':'public',
     canInstall:canInstall(env),retryAt:row?.retry_at??0}

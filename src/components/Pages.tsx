@@ -7,6 +7,8 @@ import {shortDate,timeSpent} from '../core/quota'
 import {Bar, Empty, Menu, ProjectMark, SearchField, Select} from './kit'
 import {QuotaTable,SessionList} from './Lists'
 import {LiveCards} from './Live'
+import {GitStrip,GitRows} from './GitHub'
+import {privateSync} from '../core/storage'
 
 function Tabs({items,current,set}:{items:[string,string][];current:string;set:(s:string)=>void}){
   return <div className="tabs">{items.map(([id,label])=><button key={id} aria-pressed={id===current} className={id===current?'active':''} onClick={()=>set(id)}>{label}</button>)}</div>
@@ -40,17 +42,27 @@ export function Subscriptions(){
 }
 
 export function Projects(){
-  const {data,open,go,now}=useApp()
+  const {data,open,go,now,github,projectLinks,space}=useApp()
   const [filter,setFilter]=useState('all')
   const [query,setQuery]=useState('')
-  const list=data.projects.filter(p=>(filter==='all'||(filter==='open'?p.progress<100:p.progress===100))&&
-    (p.name+' '+p.description).toLowerCase().includes(query.toLowerCase().trim()))
+  const connected=privateSync&&space==='personal'
+  const list=data.projects.filter(p=>{
+    const link=projectLinks.get(p.id)
+    const bucket=link?.value===null?'pending':p.progress===100?'done':'open'
+    return (filter==='all'||bucket===filter)&&[p.name,p.description,link?.item.name].join(' ').toLowerCase().includes(query.toLowerCase().trim())
+  })
+  const repos=list.flatMap(p=>projectLinks.get(p.id)??[])
+  const local=list.filter(p=>!projectLinks.has(p.id))
+  const tabs:[string,string][]=[['all','全部'],['open','进行中'],['done','已完成']]
+  if(projectLinks.size||filter==='pending')tabs.splice(2,0,['pending','待评估'])
   return <>
+    {connected&&<GitStrip/>}
     <div className="page-controls">
-      <Tabs items={[[ 'all','全部'],['open','进行中'],['done','已完成']]} current={filter} set={setFilter}/>
+      <Tabs items={tabs} current={filter} set={setFilter}/>
       <SearchField value={query} onChange={setQuery} placeholder="搜索项目"/>
     </div>
-    {list.length?<div className="project-grid">{list.map(p=>{
+    {repos.length>0&&<GitRows items={repos}/>}
+    {local.length?<div className="project-grid">{local.map(p=>{
       const sessions=data.sessions.filter(s=>p.id===s.projectId)
       const minutes=sessions.reduce((n,s)=>n+s.minutes,0)
       return <div className={'card project-tile tone-'+p.color} key={p.id}>
@@ -69,7 +81,7 @@ export function Projects(){
           items={[{id:'edit',name:'编辑项目',icon:Pencil},{id:'history',name:'查看会话',icon:List}]}
           onChange={id=>id==='history'?go('sessions',{projectId:p.id}):open({type:'project',project:p})}/>
       </div>
-    })}</div>:<div className="card"><Empty icon={FolderKanban} title={query||filter!=='all'?'没有符合条件的项目':'新建第一个项目'} description="一个项目可以关联多个 AI 订阅和多次会话。" action={()=>open({type:'project'})} label="新建项目"/></div>}
+    })}</div>:repos.length||github.pending?null:<div className="card"><Empty icon={FolderKanban} title={query||filter!=='all'?'没有符合条件的项目':'新建第一个项目'} description="一个项目可以关联多个 AI 订阅和多次会话。" action={()=>open({type:'project'})} label="新建项目"/></div>}
   </>
 }
 

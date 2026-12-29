@@ -5,30 +5,30 @@ import {colors,digit,projectIcons,uid,round,safeUrl,unitText,type Project,type S
 import {actual,dateInput,dateStamp,sessionCounts,timeSpent} from '../core/quota'
 import {amountsFor,saveProject,saveSession} from '../core/edit'
 import {Bar,Confirm,Edit,Logo,projectMarks,ProjectMark,SaveFooter,Select,Sheet} from './kit'
-import {DateBox,NumberBox} from './Inputs'
+import {DateBox,NumberBox,ProgressField} from './Inputs'
 import {SessionList} from './Lists'
 import {SubscriptionEditor} from './Subscription'
-
-function ProgressField({value,update}:{value:number;update:(n:number)=>void}){
-  return <div className="progress-field">
-    <div className="form-between"><span>项目进度</span><NumberBox label="进度百分比" value={value} max={100} whole unit="%" onChange={n=>update(n||0)}/></div>
-    <input type="range" min={0} max={100} aria-label="项目进度" value={value}
-      onChange={e=>update(+e.target.value)} style={{'--fill':value+'%'} as React.CSSProperties}/>
-  </div>
-}
+import {GitDetailsView} from './GitHub'
+import {GitMark} from './GitMark'
+import {setGitChoice} from '../core/github'
 
 const names=['产品','代码','设计','文档','发布','研究','网站','移动端']
 const colorNames=['蓝','紫','橙','绿','粉','青','黄','灰']
 export function ProjectEditor({existing}:{existing?:Project}){
-  const {data,save,space}=useApp()
+  const {base:data,save,space}=useApp()
+  const linked=existing&&Object.entries(data.github?.choices??{}).find(([,choice])=>choice.localId===existing.id)
   const [draft,set]=useState<Project>(()=>existing||{id:uid(),name:'',progress:0,description:'',color:'blue',icon:'box',updatedAt:Date.now()})
   const [del,confirm]=useState(false)
   const submit=()=>{
     if(!draft.name.trim()) throw new Error('请填写项目名称')
     return save(saveProject(data,{...draft,name:draft.name.trim(),updatedAt:Date.now()}),existing?'项目已更新':'项目已创建')
   }
-  if(del)return <Confirm title="删除项目？" cancel={()=>confirm(false)} onConfirm={()=>save({...data,projects:data.projects.filter(p=>p.id!==draft.id)},'已删除项目')}>
-    将移除「{draft.name}」。关联的会话仍保留在会话历史中。
+  const remove=()=>{
+    const next=linked?setGitChoice(data,linked[0],{...linked[1],localId:undefined}):data
+    return save({...next,projects:next.projects.filter(p=>p.id!==draft.id)},'已删除项目')
+  }
+  if(del)return <Confirm title="删除项目？" cancel={()=>confirm(false)} onConfirm={remove}>
+    将移除「{draft.name}」。关联的会话仍保留在会话历史中。{linked&&'GitHub 项目会恢复独立显示。'}
   </Confirm>
   return <Sheet title={existing?'编辑项目':'新建项目'} subtitle={space==='demo'?'示例空间':''}
     foot={<SaveFooter label={existing?'保存修改':'创建项目'} onSave={submit} leading={existing&&<button className="icon-btn danger" aria-label="删除项目" onClick={()=>confirm(true)}><Trash2 size={18}/></button>}/>}>
@@ -46,27 +46,32 @@ export function ProjectEditor({existing}:{existing?:Project}){
           onClick={()=>set({...draft,color})} className={'tone-'+color}><i>{color===draft.color&&<Check size={17}/>}</i></button>)}
       </div>
       <label>项目简介<textarea rows={4} maxLength={2400} value={draft.description} onChange={e=>set({...draft,description:e.target.value})} placeholder="记录目标、进展或下一步计划（选填）"/></label>
+      {linked&&<p className="hint">此处保留项目原始进度。关联期间显示 GitHub 进度，可在项目详情里修正。</p>}
       <ProgressField value={draft.progress} update={progress=>set({...draft,progress})}/>
     </div>
   </Sheet>
 }
 
 export function ProjectView({project:p}:{project:Project}){
-  const {data,go,open,stats}=useApp()
+  const {data,go,open,stats,projectLinks}=useApp()
+  const git=projectLinks.get(p.id)
+  const edit=()=>git?open({type:'githubEdit',id:p.id}):open({type:'project',project:p})
   const sessions=data.sessions.filter(s=>s.projectId===p.id)
   const agents=Array.from(new Set(sessions.map(s=>data.subs.find(x=>x.id===s.subId)?.name||s.subName)))
   const minutes=sessions.reduce((n,s)=>n+s.minutes,0)
   return <Sheet title="项目详情" foot={<div className="btn-row">
-    <button className="btn secondary" onClick={()=>open({type:'project',project:p})}>更新进度</button>
+    <button className="btn secondary" onClick={edit}>更新进度</button>
     <button className="btn primary" onClick={()=>stats.plans.length?open({type:'session',projectId:p.id}):open({type:'subscription'})}><Plus size={18}/>{stats.plans.length?'记录会话':'添加订阅'}</button>
   </div>}>
     <div className={'form-grid tone-'+p.color}>
-      <div className="form-between"><div className="sub-name"><ProjectMark item={p} size={46}/><div><h2>{p.name}</h2><small>更新于 {dateStamp(p.updatedAt)}</small></div></div>
-        <Edit onClick={()=>open({type:'project',project:p})}/></div>
+      <div className="form-between"><div className="sub-name">{git?<GitMark size={46}/>:<ProjectMark item={p} size={46}/>}<div><h2>{p.name}</h2><small>更新于 {dateStamp(p.updatedAt)}</small></div></div>
+        <Edit onClick={edit}/></div>
       {p.description&&<p className="long-text">{p.description}</p>}
-      <div className="field-card"><div className="tile-progress"><span>{p.progress===100?'已完成':'进行中'}</span><strong>{p.progress}%</strong></div>
-        <Bar label="项目进度" value={p.progress}/>
-        <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次会话</span><span><Clock3 size={16}/>{timeSpent(minutes)}</span></div></div>
+      {git&&<GitDetailsView link={git}/>}
+      {(!git||sessions.length>0)&&<div className="field-card">
+        {git?<h3>AI 会话</h3>:<><div className="tile-progress"><span>{p.progress===100?'已完成':'进行中'}</span><strong>{p.progress}%</strong></div>
+        <Bar label="项目进度" value={p.progress}/></>}
+        <div className="project-meta"><span><MessageSquareText size={16}/>{sessions.length} 次会话</span><span><Clock3 size={16}/>{timeSpent(minutes)}</span></div></div>}
       {agents.length>0&&<p className="hint">使用过的订阅 · {agents.join('、')}</p>}
       <div>
         <div className="form-between"><h3>最近会话</h3>{sessions.length>0&&<button className="view-all" onClick={()=>go('sessions',{projectId:p.id})}>查看全部<ChevronRight size={16}/></button>}</div>
@@ -77,7 +82,7 @@ export function ProjectView({project:p}:{project:Project}){
 }
 
 export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>}){
-  const {data,stats,save,space,links}=useApp()
+  const {data,stats,save,space,links,projectLinks}=useApp()
   const old=preset.session
   const plans=data.subs.filter(s=>!s.paused || s.id===old?.subId)
   const fallback=stats.priority?.sub||plans[0]
@@ -107,7 +112,9 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
       title:title.trim(),note:note.trim(),link:link.trim(),minutes:minutes||0,at:at===null?Date.now():eventTime,
       amounts:links.has(id)?old?.subId===id?old.amounts:[]:sub?amountsFor(sub,amounts,old):old!.amounts,
     }
-    return save(saveSession(data,session,progress),old?'会话已更新':'会话已记录')
+    const git=projectLinks.get(projectId)
+    const updated=saveSession(data,session,git?undefined:progress)
+    return save(git&&progress!==undefined?setGitChoice(updated,git.item.id,{...git.choice,manual:progress,editedAt:Date.now()}):updated,old?'会话已更新':'会话已记录')
   }
   if(del)return <Confirm title="删除会话？" cancel={()=>confirm(false)}
     onConfirm={()=>save({...data,sessions:other},'会话已删除')}>
@@ -128,7 +135,11 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
           {data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </Select></label>
       </div>
-      {project&&<ProgressField value={progress??project.progress} update={advance}/>}
+      {project&&(projectLinks.has(project.id)&&progress===undefined?
+        <button className="text-btn" onClick={()=>advance(project.progress)}>手动修正项目进度</button>:
+        <ProgressField value={progress??project.progress} update={advance}/>)}
+      {project&&projectLinks.has(project.id)&&progress!==undefined&&<div className="form-between"><small>保存后将使用手动进度</small>
+        <button className="text-btn" onClick={()=>advance(undefined)}>本次不修改</button></div>}
       <div className="pair time-inputs">
         <label>会话时间<DateBox label="会话时间" value={at??now} change={time} max={now}/></label>
         <label>耗时<NumberBox label="耗时分钟" value={minutes} whole max={10080} unit="分钟" onChange={duration} placeholder="选填"/></label>

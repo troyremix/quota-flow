@@ -4,6 +4,7 @@ import {catalog} from '../core/catalog'
 import {countdown, HOUR, shortDate, timeSpent, type View} from '../core/quota'
 import {displayPercent,digit, type Project,type Session} from '../core/schema'
 import {useApp} from '../context'
+import {GitMark} from './GitMark'
 import {Bar,Empty,Logo,Menu,ProjectMark} from './kit'
 
 const sorts=[{id:'time',name:'按重置时间'},{id:'left',name:'按剩余额度'},{id:'used',name:'按使用比例'},{id:'default',name:'按添加顺序'}]
@@ -85,11 +86,12 @@ function SubRow({view,full}:{view:View;full:boolean}){
 }
 
 export function ProjectList({projects}:{projects:Project[]}){
-  const {open}=useApp()
+  const {open,projectLinks,now}=useApp()
   return projects.length?<div className="project-list">
     {projects.map(p=><button className={'project-line tone-'+p.color} key={p.id} onClick={()=>open({type:'projectView',id:p.id})}>
-      <ProjectMark item={p}/><span className="project-data"><span><strong>{p.name}</strong><b>{p.progress}%</b></span>
-        <Bar value={p.progress} label={p.name+' 进度'}/>
+      {projectLinks.has(p.id)?<GitMark/>:<ProjectMark item={p}/>}<span className="project-data"><span><strong>{p.name}</strong>
+        <b>{projectLinks.get(p.id)?.value===null?'待评估':p.progress+'%'}</b></span>
+        {projectLinks.get(p.id)?.value===null?<small>最近活动 · {shortDate(p.updatedAt,now)}</small>:<Bar value={p.progress} label={p.name+' 进度'}/>}
       </span></button>)}
   </div>:<Empty compact title="暂无进行中的项目" icon={FolderKanban} label="新建项目" action={()=>open({type:'project'})}/>
 }
