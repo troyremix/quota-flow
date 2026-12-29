@@ -39,11 +39,11 @@ jobs:
           Copy-Item "$wv/NOTICE.txt" "$out/WebView2-NOTICE.txt"
           Copy-Item "$packages/newtonsoft.json/13.0.4/LICENSE.md" "$out/Json.NET-LICENSE.md"
           Copy-Item "desktop/使用说明.txt" "$out/使用说明.txt"
-          Copy-Item "$out/runtimes/win-x64/native/WebView2Loader.dll" $out
+          if (-not (Test-Path "$out/WebView2Loader.dll")) { throw "Missing WebView2 loader" }
           $file = 'QuotaFlow-Windows-x64.zip'
           Compress-Archive -Path "$out/*" -DestinationPath $file
           $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
-          Set-Content "$file.sha256" "$hash  $file" -Encoding ascii
+          Set-Content "$file.sha256" "$hash  $file" -Encoding ascii -NoNewline
           Write-Host "SHA256 $hash"
       - name: Test extracted executable and local browser transport
         run: |
