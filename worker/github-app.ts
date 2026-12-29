@@ -10,9 +10,15 @@ export function configured(env:GitEnv):Account|null{
   const id=Number(raw)
   return gitLogin.safeParse(login).success&&Number.isSafeInteger(id)&&id>0?{login,id}:null
 }
-export function visitor(req:Request,env:GitEnv){
+export async function visitor(req:Request,env:GitEnv){
   const who=req.headers.get('oai-authenticated-user-id')
-  return who&&env.QF_GH_VIEWER&&who===env.QF_GH_VIEWER?who:null
+  if(!who||!env.QF_GH_VIEWER)return null
+  if(env.QF_GH_VIEWER!=='paired-owner:v1')return who===env.QF_GH_VIEWER?who:null
+  // Compare the trusted gateway header inside the same database as the
+  // original pairing. This value never passes through a data export.
+  const verified=await env.DB.prepare('SELECT slot FROM github_owner WHERE slot=1 AND owner=?')
+    .bind(who).first<{slot:number}>()
+  return verified?.slot===1?who:null
 }
 export const canInstall=(env:GitEnv)=>!!env.QF_GH_KEY&&!!env.QF_GH_VIEWER
 type AppRow={owner:string;slug:string;sealed:string;nonce:string;expires:number}
@@ -89,7 +95,7 @@ function registerPage(origin:string,state:string){
     'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action https://github.com; script-src 'nonce-"+secret+"'"}})
 }
 export async function githubRegistration(req:Request,env:GitEnv,now=Date.now()){
-  const account=configured(env),owner=visitor(req,env)
+  const account=configured(env),owner=await visitor(req,env)
   if(!account||!owner||!canInstall(env))return new Response('Forbidden',{status:403,headers:privateHeaders})
   if(req.method!=='GET')return new Response('Not found',{status:404,headers:privateHeaders})
   const url=new URL(req.url)

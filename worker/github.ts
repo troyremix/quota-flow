@@ -92,7 +92,7 @@ async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App
 
 export async function githubAPI(req:Request,env:GitEnv,now=Date.now()){
   const url=new URL(req.url)
-  const account=configured(env),owner=visitor(req,env)
+  const account=configured(env),owner=await visitor(req,env)
   const health=url.pathname==='/api/github/public'
   if(!health&&!owner)return reject(401)
   if(req.headers.get('X-QuotaFlow')!=='1')return reject(403)

@@ -286,3 +286,31 @@ test('first public cache import checks the account, freshness and visibility and
   assert.deepEqual(retained.catalog,catalog)
   assert.equal(calls,3)
 })
+
+test('owner pin uses only the unique confirmed pairing at migration and survives device removal',async t=>{
+  simulated(t,url=>repoReply(url))
+  for(const scenario of ['verified','unconfirmed','none','multiple']){
+    const {env,sql}=setup()
+    const add=sql.prepare('INSERT INTO quota_feeds(owner,device,paired_at,received_at) VALUES(?,?,?,?)')
+    if(scenario!=='none')add.run(viewer,'first',now,scenario==='unconfirmed'?0:now)
+    if(scenario==='multiple')add.run('other','second',now,now)
+    sql.exec(readFileSync('drizzle/0003_github_owner.sql','utf8'))
+    env.QF_GH_VIEWER='paired-owner:v1'
+    sql.exec('DELETE FROM quota_feeds')
+    add.run('new','after',now,now)
+    for(const identity of ['new','other','']){
+      assert.equal((await githubAPI(request(undefined,identity),env,now)).status,401)
+      assert.equal((await githubAPI(request('register',identity),env,now)).status,401)
+    }
+    if(scenario==='verified'){
+      const result=await response(await githubAPI(request(),env,now))
+      assert.equal(result.canInstall,true)
+      assert.equal(result.catalog?.projects.length,1)
+      const nonce=(await (await githubAPI(request('register'),env,now)).json()).state
+      const url='/github/connect?state='+nonce
+      assert.equal((await githubRegistration(request(undefined,viewer,url),env,now)).status,200)
+      assert.equal((await githubRegistration(request(undefined,'new',url),env,now)).status,403)
+    }else assert.equal((await githubAPI(request(),env,now)).status,401)
+    sql.close()
+  }
+})

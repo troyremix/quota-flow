@@ -92,7 +92,9 @@ npm run test:browser
 
 `npm run verify` 包含单元测试、TypeScript 检查、Vite 构建和 PWA 资源校验。浏览器测试使用生产包和仓库子路径，覆盖移动 WebKit、平板、桌面 Chromium、深色模式、横屏、跨天日程对齐、数据持久化与离线重新打开。
 
-私密版需要可信的登录网关和 D1 数据库（迁移见 `drizzle/`）。网关必须校验并覆盖身份头 `oai-authenticated-user-id`。在服务端设置 `QF_GH_ACCOUNT`（GitHub 登录名和数字用户 ID，以英文冒号分隔）、`QF_GH_VIEWER`（私密版所有者的网关用户 ID）和 `QF_GH_KEY`（32 个随机字节的 Base64，作为机密保存）。部署后保持加密密钥稳定。不要把密钥写进仓库、前端环境变量或聊天记录。未配置 GitHub 时仍可使用手动项目。
+私密版需要可信的登录网关和 D1 数据库（迁移见 `drizzle/`）。网关必须校验并覆盖身份头 `oai-authenticated-user-id`。在服务端设置 `QF_GH_ACCOUNT`（GitHub 登录名和数字用户 ID，以英文冒号分隔）、`QF_GH_VIEWER`（私密版所有者的网关用户 ID，或使用下述固定配对身份）和 `QF_GH_KEY`（32 个随机字节的 Base64，作为机密保存）。部署后保持加密密钥稳定。不要把密钥写进仓库、前端环境变量或聊天记录。未配置 GitHub 时仍可使用手动项目。
+
+对只有一个已验证 Windows 配对的私密站点，可将 `QF_GH_VIEWER` 设置为 `paired-owner:v1`。迁移 0003 仅在已有唯一配对账号且已成功收到数据时固定该账号。身份在数据库内比对，此后关闭电脑、断开或更换助手均不会改变授权对象。如果迁移时没有唯一身份，该模式拒绝访问，需要配置明确的所有者 ID。
 
 Windows 助手的协议和隐私测试使用 .NET 8 SDK，可运行 `dotnet run --project desktop/Tests -c Release`。Windows 工作流还会检查未登录的官方 CLI、隐藏窗口后的 WebView2 通信，编译 .NET Framework 4.8 版并解压运行自检。自行部署时，应将 `desktop/Core/Location.cs` 中的站点指纹改为目标 HTTPS 源地址（不带路径或末尾斜杠）的 SHA-256，再自行构建。
 
