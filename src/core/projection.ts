@@ -1,6 +1,6 @@
 import {analyze,startOfDay} from './quota'
 import {localZone,round,type Ledger,type PlanInfo,type Quota,type Subscription} from './schema'
-import {groupName,groupViews,providersLive,providerName,slotKey,windowName,type LiveFeed,type LiveProvider,type LiveWindow,type Snapshot} from './live'
+import {groupName,groupViews,isResetEstimate,providersLive,providerName,slotKey,windowName,type LiveFeed,type LiveProvider,type LiveWindow,type Snapshot} from './live'
 
 type Group=ReturnType<typeof groupViews>[number]
 export type LiveLink={
@@ -59,10 +59,14 @@ export function savePlan(base:Ledger,link:LiveLink,plan:PlanInfo):Ledger{
   return {...base,livePlans:{...base.livePlans,[link.provider]:plan}}
 }
 
+function scheduledReset(link:LiveLink,w:LiveWindow){
+  return link.snapshot&&!isResetEstimate(w,link.snapshot.at)?w.next:null
+}
+
 export function asQuota(link:LiveLink,w:LiveWindow):Quota|null{
   if(w.left===null||!link.snapshot)return null
   return {id:keyFor(link.provider,w),title:windowName(w),cap:100,unit:'%',used:round(100-w.left),
-    measuredAt:link.snapshot.at,cycleStart:0,next:w.next,period:'once',hours:1,zone:localZone(),day:1,count:w.resets}
+    measuredAt:link.snapshot.at,cycleStart:0,next:scheduledReset(link,w),period:'once',hours:1,zone:localZone(),day:1,count:w.resets}
 }
 
 export function dashboardStats(data:Ledger,now:number,links:Links,feed:LiveFeed|null){
@@ -77,7 +81,7 @@ export function dashboardStats(data:Ledger,now:number,links:Links,feed:LiveFeed|
     for(const group of groups){
       if(!group.valid)continue
       for(const w of group.windows)planned.push({sub:s,id:keyFor(provider,w),
-        name:(groups.length>1?groupName(group.id)+' · ':'')+windowName(w),remaining:w.left,amount:w.amount,next:w.next})
+        name:(groups.length>1?groupName(group.id)+' · ':'')+windowName(w),remaining:w.left,amount:w.amount,next:scheduledReset(link,w)})
     }
     if(!main?.valid||main.blocked||main.windows.some(w=>w.left===null))continue
     const quotas=main.windows.map(w=>asQuota(link,w)!)

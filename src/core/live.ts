@@ -44,6 +44,15 @@ export function emptyFeed(device:string,at:number):LiveFeed{
   return {device,pairedAt:at,receivedAt:0,requestedAt:0,codex:null,gemini:null,events:[]}
 }
 
+// On a full Gemini balance the CLI can return "sample time + entire
+// window" on every poll. Compare with receipt time (never the current
+// clock), allowing for collection and network delay. Preserve the raw
+// timestamp in the reading so an estimate remains visible to the user.
+export function isResetEstimate(w:Pick<LiveWindow,'group'|'left'|'minutes'|'next'>,at:number){
+  return w.group==='gemini' && w.left===100 && (w.minutes===300||w.minutes===10080) &&
+    w.next!==null && Math.abs(w.next-at-w.minutes*60000)<=45000
+}
+
 // This bounded, server-only history keeps the last confirmed cycle per
 // window. A late provider response may temporarily omit a group or continue
 // to report yesterday's deadline. Neither cancels an observed reset.
@@ -68,10 +77,13 @@ export function acceptReport(feed:LiveFeed,report:QuotaReport,now:number,history
       continue
     }
     const remember=(w:LiveWindow,at:number)=>{
+      const estimate=isResetEstimate(w,at)
       const c:Checkpoint={provider,group:w.group,id:w.id,left:w.left,resets:w.resets,
-        next:w.next!==null&&w.next>at?w.next:null}
+        next:!estimate&&w.next!==null&&w.next>at?w.next:null}
       const key=counterKey(c)
-      if(c.next===null&&history.has(key))return
+      // Clear any floating deadline saved by an older version. Ordinary
+      // expired or missing readings still preserve a known earlier deadline.
+      if(!estimate&&c.next===null&&history.has(key))return
       history.delete(key)
       history.set(key,c)
     }

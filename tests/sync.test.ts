@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {ledgerAPI,type Database} from '../worker/api'
 import {liveAPI} from '../worker/live'
-import {acceptReport,emptyFeed,groupViews,reportSchema,type LiveFeed,type QuotaReport} from '../src/core/live'
+import {acceptReport,emptyFeed,groupViews,isResetEstimate,reportSchema,resetHistory,type LiveFeed,type QuotaReport} from '../src/core/live'
 import {dataSchema,emptyLedger} from '../src/core/schema'
 import {dashboardStats,projectFeed,withoutReadings,savePlan} from '../src/core/projection'
 import {preset} from '../src/core/catalog'
@@ -342,4 +342,43 @@ test('expired first reading cannot create a historical reset before pairing',()=
   const after=structuredClone(sample)
   after.codex.windows[0].next=start+5*3600000
   assert.equal(acceptReport(invalid,after,start+80000).events.length,0)
+})
+
+test('an unused Gemini window retains the reported estimate without scheduling it or counting time offline',()=>{
+  const full=(at:number):QuotaReport=>({
+    codex:{...sample.codex,windows:[{...sample.codex.windows[1],left:68,id:'primary',next:start+6*86400000}]},
+    gemini:{...sample.gemini,windows:[300,10080].map(minutes=>({
+      group:'gemini',id:'m'+minutes,minutes,left:100,amount:null,next:at+minutes*60000-2100,
+    }))}
+  })
+  const reading=full(start)
+  const initial=acceptReport(emptyFeed(device,start),reading,start)
+  const {data,links}=projectFeed(emptyLedger(),initial,start)
+  const stats=dashboardStats(data,start,links,initial)
+  assert.equal(stats.average,84)
+  assert.deepEqual(stats.planned.filter(p=>p.next!==null).map(p=>p.sub.provider),['codex'])
+  assert.equal(stats.warning.length,0)
+  assert.equal(stats.availableCount,2)
+  assert.equal(stats.views.find(v=>v.sub.provider==='gemini')!.nearest.q.next,null)
+  const old=initial.gemini!.windows
+  assert.equal(old[0].next,reading.gemini.windows[0].next)
+  assert.ok(old.every(w=>isResetEstimate(w,initial.gemini!.at)))
+  assert.equal(isResetEstimate({...old[0],left:99.9},start),false)
+  assert.equal(isResetEstimate({...old[0],group:'codex'},start),false)
+  assert.equal(isResetEstimate({...old[0],next:null},start),false)
+  assert.equal(isResetEstimate(old[0],start+120000),false)
+  const history=resetHistory(old.map(({group,id,left,next,resets})=>({provider:'gemini',group,id,left,next,resets})))
+  const after=start+8*86400000
+  const woke=acceptReport(initial,full(after),after,history)
+  assert.deepEqual(woke.events,[])
+  assert.deepEqual(woke.gemini!.windows.map(w=>w.resets),[0,0])
+  const active=full(after+60000)
+  active.gemini.windows[0].left=85
+  active.gemini.windows[0].next=after+3600000
+  const used=acceptReport(woke,active,after+60000,history)
+  const restored=acceptReport(used,full(after+3610000),after+3610000,history)
+  assert.deepEqual(restored.events,[{provider:'gemini',group:'gemini',id:'m300',at:after+3600000,before:85}])
+  const stillFull=acceptReport(restored,full(after+86400000),after+86400000,history)
+  assert.equal(stillFull.events.length,1)
+  assert.equal(stillFull.gemini!.windows[0].resets,1)
 })

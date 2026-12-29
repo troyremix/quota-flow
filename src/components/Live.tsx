@@ -3,7 +3,7 @@ import {ArrowUpRight,Check,ChevronRight,CircleAlert,Clock3,Copy,Download,Monitor
 import {useApp} from '../context'
 import {currencies,digit,round,type PlanInfo} from '../core/schema'
 import {countdown,dateStamp,elapsed,getView,pace,shortDate} from '../core/quota'
-import {groupName,isExpired,isRecent,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
+import {groupName,isExpired,isRecent,isResetEstimate,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
 import {privateSync} from '../core/storage'
 import {asQuota,savePlan,type LiveLink} from '../core/projection'
 import {Bar,Confirm,Logo,SaveFooter,Select,Sheet} from './kit'
@@ -69,12 +69,14 @@ function stateOf(link:LiveLink,now:number,online:boolean){
   return '自动同步'
 }
 
-function Lane({w,provider,valid,detail=false}:{w:LiveWindow;provider:LiveProvider;valid:boolean;detail?:boolean}){
+function Lane({w,provider,at,valid,detail=false}:{w:LiveWindow;provider:LiveProvider;at:number;valid:boolean;detail?:boolean}){
   const {now}=useApp()
   const expired=isExpired(w,now)
   const urgent=valid&&w.left!==null&&w.left<=15
   const color=!valid?'#98a6bd':urgent?'#de7044':provider==='codex'?'#3478ff':'#7b66ec'
-  const reset=w.next===null?'未提供重置时间':expired?'等待新周期读数':shortDate(w.next,now)+' 重置'
+  const estimated=isResetEstimate(w,at)
+  const reset=w.next===null?'未提供重置时间':expired?'等待新读数':
+    estimated?'预计 '+shortDate(w.next,now):shortDate(w.next,now)+' 重置'
   return <span className={'live-lane'+(valid?'':' previous')}>
     <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {percent(round(100-w.left),detail)}</small>}</span>
     <span className="lane-number">{valid?'剩余':'上次剩余'} <strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
@@ -100,7 +102,7 @@ export function LiveCards({links}:{links:LiveLink[]}){
           <span className={'live-tag'+(valid&&main?.available?' ok':'')}>{display}</span><ChevronRight size={17}/>
         </span>
         {main?<span className="live-lanes">
-          {main.windows.map(w=><Lane key={slotKey(w)} w={w} valid={valid} provider={provider}/>)}
+          {main.windows.map(w=><Lane key={slotKey(w)} w={w} at={snapshot?.at??0} valid={valid} provider={provider}/>)}
         </span>:<span className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
         {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。暂不计入建议。</span>:null}
       </button>
@@ -122,14 +124,17 @@ export function LiveDetail({link}:{link:LiveLink}){
         <button className="text-btn" onClick={()=>open({type:'live'})}>同步设置<ChevronRight size={15}/></button></div>
       {live.note&&<p className="hint" role="status">{live.note}</p>}
       {!main?.valid&&<div className="live-warning"><CircleAlert size={18}/><span>{live.error||(!s?'电脑尚未返回结果。':s.status!=='ok'?'请在 Windows 同步助手点「检测修复」，检查 '+label(provider)+'。':isRecent(s,now)?'原定重置时间已到，等待平台返回新读数。':'请确认电脑处于唤醒状态，且同步助手正在运行。')} 旧读数不参与计算。</span></div>}
+      {s?.windows.some(w=>isResetEstimate(w,s.at))&&<p className="hint">Gemini 满额时，预计重置时间可能随查询向后移动。预计时间不加入重置日程，时间推移本身也不计为重置。</p>}
       {ordered.map((g,index)=><section className="field-card live-detail" key={g.id}>
         <div className="form-between"><h3>{groupName(g.id)}</h3><small>{index===0?'首页显示':'独立额度'}</small></div>
         {g.windows.map(w=>{
           const q=asQuota(link,w)
           const advice=q&&g.available&&pace(getView(q,[]),now)
+          const timing=!g.valid?'等待更新':isResetEstimate(w,s?.at??0)?'满额 · 时间未固定':
+            w.next?countdown(w.next,now)+'后重置':'无倒计时'
           return <div className="detail-lane" key={slotKey(w)}>
-            <Lane w={w} provider={provider} valid={g.valid} detail/>
-            <div className="lane-other"><small>{g.valid&&w.next?countdown(w.next,now)+'后重置':!g.valid?'等待更新':'无倒计时'}</small><small>已重置 {w.resets} 次</small></div>
+            <Lane w={w} provider={provider} at={s?.at??0} valid={g.valid} detail/>
+            <div className="lane-other"><small>{timing}</small><small>已重置 {w.resets} 次</small></div>
             {advice&&<p className="hint pace-note">{advice}</p>}
           </div>
         })}
