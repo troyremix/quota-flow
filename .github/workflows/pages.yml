@@ -72,8 +72,33 @@ jobs:
           mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           if [ "$mode" = legacy ]; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+            target=$(git ls-remote origin refs/heads/gh-pages | cut -f1)
+            builds="repos/$GITHUB_REPOSITORY/pages/builds"
+            # GitHub may have queued the branch build on its own. Avoid creating
+            # a second deployment that cancels the first one.
+            for try in 1 2 3; do
+              current=$(gh api "$builds/latest" --jq .commit 2>/dev/null || true)
+              if [ "$current" = "$target" ]; then break; fi
+              sleep 3
+            done
+            if [ "$current" != "$target" ]; then gh api -X POST "$builds"; fi
+            echo "site_url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)" >> "$GITHUB_OUTPUT"
           fi
+      - name: Confirm the live site is serving this commit
+        if: ${{ steps.mode.outputs.mode == 'legacy' }}
+        env:
+          SITE_URL: ${{ steps.mode.outputs.site_url }}
+        run: |
+          for try in {1..28}; do
+            deployed=$(curl --proto '=https' -fsSL --max-time 8 "${SITE_URL%/}/version.json?build=$GITHUB_SHA&attempt=$try" | jq -r .revision || true)
+            if [ "$deployed" = "$GITHUB_SHA" ]; then
+              echo "Live at $SITE_URL ($deployed)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The public version did not match the tested commit in time."
+          exit 1
   deploy:
     name: Deploy with Pages Actions
     needs: publish

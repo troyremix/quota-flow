@@ -113,3 +113,31 @@ test('standalone shell restarts offline under the repository path',async({page,c
   await byName(page,'项目').click()
   await expect(page.locator('.project-tile')).toHaveCount(4)
 })
+
+test('preview, select and deduplicate history, without reading message content into the UI',async({page},info)=>{
+  await open(page)
+  await byName(page,'会话').click()
+  await byName(page,'导入会话').click()
+  const input=dialog(page).getByLabel('选择会话文件')
+  const file={name:'conversations.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([
+    {id:'sample-1',title:'导入的项目计划',create_time:1700555000,mapping:{message:'private-content'}},
+    {id:'sample-2',title:'不需要的记录',create_time:1700444000}
+  ]))}
+  await input.setInputFiles(file)
+  await expect(dialog(page).getByText('已选 2 / 2')).toBeVisible()
+  await expect(page.getByText('private-content')).toHaveCount(0)
+  await dialog(page).getByRole('checkbox',{name:/不需要的记录/}).uncheck()
+  await expect(dialog(page).getByText('已选 1 / 2')).toBeVisible()
+  await fit(page)
+  await page.screenshot({path:'artifacts/'+info.project.name+'-history.png',animations:'disabled',scale:'css'})
+  await byName(page,'导入 1 条').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await page.getByRole('searchbox').fill('导入的项目计划')
+  await expect(page.locator('.session-line')).toHaveCount(1)
+  await byName(page,'导入会话').click()
+  await input.setInputFiles(file)
+  await expect(dialog(page).getByText(/跳过 1 条重复记录/)).toBeVisible()
+  await dialog(page).getByRole('button',{name:'关闭'}).click()
+  await byName(page,'总览').click()
+  await expect(page.locator('.hero-number')).toHaveText('60%')
+})

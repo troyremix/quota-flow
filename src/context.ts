@@ -13,7 +13,7 @@ export type Modal=
   | {type:'projectView';id:string}
   | {type:'session';subId?:string;projectId?:string;session?:Session}
   | {type:'sessionView';id:string}
-  | {type:'settings'|'workspaces'|'notifications'|'average'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'}
+  | {type:'settings'|'workspaces'|'notifications'|'average'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'|'historyImport'}
 export type Controller={
   data:Ledger; myData:Ledger; space:Space;now:number;stats:ReturnType<typeof analyze>
   route:Route;go:(page:Page,filter?:Omit<Route,'page'>)=>void

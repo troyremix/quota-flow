@@ -139,3 +139,8 @@ h3+.hint,.form-between+.hint{margin-top:5px}
 .quota-detail .plan-line{background:#eef5ff;color:#315e9a;padding:9px 12px;border-radius:10px;line-height:1.5}
 .countdown small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media(max-width:743px){.countdown small{max-width:min(125px,34vw)}}
+
+.form-grid label.history-line{display:flex;align-items:center;gap:12px;flex-direction:row;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.history-line input{flex-shrink:0}
+.history-line small{display:block;margin-top:3px}
+.form-grid label.history-picker{justify-content:center;min-height:44px;background:#fff;border:1px dashed #a5bbdf;border-radius:12px;font-size:.95rem}

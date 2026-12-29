@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
-import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
+import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FileUp, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
 import {AppContext, type Controller, type Modal, type Page, type Route, useApp} from './context'
 import {analyze, dayName, reconcile} from './core/quota'
 import {dataSchema} from './core/schema'
@@ -72,6 +72,7 @@ function Header(){
         {page==='home'&&<span className="date"><CalendarDays size={16}/>{dayName(now)}</span>}
       </div>
       <div className="heading-actions">
+        {page==='sessions'&&stats.views.length>0&&<button className="btn secondary update" aria-label="导入会话" onClick={()=>open({type:'historyImport'})}><FileUp size={17}/>导入</button>}
         {(page==='home'||page==='subscriptions')&&stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
           <RefreshCw size={17}/>更新额度
         </button>}
