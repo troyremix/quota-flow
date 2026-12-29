@@ -80,7 +80,7 @@ function Header(){
         {(page==='home'||page==='subscriptions')&&(links.size?<RefreshButton/>:stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
           <RefreshCw size={17}/>更新额度
         </button>)}
-        <button className={'btn primary'+(page==='home'&&!firstRun?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
+        <button className={(page==='home'&&firstRun?'btn secondary':'btn primary')+(page==='home'&&!firstRun?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
       </div>
     </div>
     {privateSync&&((page==='home'&&!firstRun)||page==='subscriptions')&&<LiveStrip/>}
@@ -248,7 +248,7 @@ function Dashboard({initial}:{initial:Book}){
   const modal=dialogs[dialogs.length-1]||null
   return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,firstRun,select,notify,sync,status,lastSync:book.personal.lastSync}}>
     <Navigation/>
-    <main className="frame"><Header/>
+    <main className={'frame'+(route.page==='home'&&links.size?' synced-home':'')}><Header/>
       {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}
     </main>
     {updateReady&& !dialogOpen &&<div className="update-prompt">新版本已就绪<button onClick={()=>location.reload()}>立即刷新</button><button onClick={()=>setUpdateReady(false)}>稍后</button></div>}

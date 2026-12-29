@@ -129,6 +129,17 @@ test('private data replaces the demo, separates model groups and saves sessions 
   await expect(page.locator('.live-card')).toHaveCount(1)
   await button(page,'总览').click()
   if(info.project.name==='chromium'){
+    await expect(page.locator('.toast.visible')).toHaveCount(0)
+    for(const [width,height] of [[320,568],[375,667],[390,664],[390,844],[430,932]]){
+      await page.setViewportSize({width,height})
+      await fit(page)
+      const bounds=await page.evaluate(()=>({
+        last:document.querySelector('.live-gemini')!.getBoundingClientRect().bottom,
+        dock:document.querySelector('.bottom-nav')!.getBoundingClientRect().top,
+      }))
+      expect(bounds.last,'the two subscriptions fit at '+width+' × '+height).toBeLessThanOrEqual(bounds.dock)
+      if(width===320||height===844)await capture(page,'first-screen-'+width+'-'+height)
+    }
     for(const width of [320,375,390,430,600,745,768,820,950,1024,1200,1366,1600]){
       await page.setViewportSize({width,height:900})
       await fit(page)

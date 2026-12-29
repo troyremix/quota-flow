@@ -154,7 +154,7 @@
   .has-live .live-lane .bar{margin:1px 0 3px}
   .has-live .live-card-head small{font-size:.74rem}
 }
-@media(max-width:740px) and (max-height:635px){
+@media(max-width:740px) and (max-height:655px){
   .has-live .live-cards{order:1}
   .has-live .summary{order:2}
 }
@@ -164,4 +164,15 @@
   .welcome-hero p{font-size:.825rem}
   .welcome-services .feed-line{gap:8px}
   .welcome-services .feed-line small{font-size:.735rem}
+}
+
+@media(max-width:740px) and (max-height:730px){
+  .synced-home .page-heading{padding:10px 0 8px}
+  .synced-home .feed-strip{margin:-6px 0 5px;min-height:28px}
+  .has-live .live-card-head>span:nth-child(2){gap:0}
+  .has-live .live-lane{gap:3px}
+}
+@media(max-width:370px) and (max-height:680px){
+  .has-live .live-cards{order:1}
+  .has-live .summary{order:2}
 }
