@@ -57,7 +57,7 @@ test('new models, effort groups, links, stale reads and subsequent scans appear 
   await sheetFits(page)
   await capture(page,info.project.name+'-2-models')
   await button(page,'官方模型动态').click()
-  await expect(dialog(page).getByRole('link',{name:/Example release/})).toHaveAttribute('href','https://developers.openai.com/codex/changelog/#example')
+  await expect(dialog(page).getByRole('link',{name:/Example release/})).toHaveAttribute('href','https://learn.chatgpt.com/docs/changelog#example')
   await expect(dialog(page)).toContainText('实际可选模型以账号检测为准')
   await button(page,'关闭').click()
   await button(page,'Antigravity 可选模型').click()

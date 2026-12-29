@@ -1,7 +1,7 @@
 import {z} from 'zod'
 
 export const official={
-  codex:'https://developers.openai.com/codex/changelog/',
+  codex:'https://learn.chatgpt.com/docs/changelog',
   gemini:'https://antigravity.google/docs/changelog',
 }
 const announcement=z.strictObject({

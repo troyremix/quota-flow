@@ -228,6 +228,22 @@ test('official announcements do not mistake client releases, retirements or exte
   assert.deepEqual(parseLaunches('gemini',logs.repeat(2)).map(i=>i.title),['Gemini Example'])
   assert.deepEqual(parseLaunches('gemini',logs.replace('Example','<a>')),[])
 })
+test('Codex news uses the current official feed and quarantines cached failures from its old endpoint',async t=>{
+  const {sql,db}=setup()
+  sql.prepare('INSERT INTO model_announcements(provider,retry_at) VALUES(?,?)').run('codex',now+900000)
+  const link='https://learn.chatgpt.com/docs/changelog#stable'
+  const input=item('GPT-7 in Codex',link)+item('GPT-8 in Codex',link.replace('.com/','.com.example/'))+rss
+  const requests:string[]=[]
+  t.mock.method(globalThis,'fetch',async (url:string,options:RequestInit)=>{
+    requests.push(url)
+    assert.equal(options.redirect,'error')
+    return new Response(url.endsWith('.md')?logs:input)
+  })
+  const r=new Request(origin+'/api/model-news',{headers:{'X-QuotaFlow':'1'}})
+  const news=await (await newsAPI(r,db,now)).json()
+  assert.ok(requests.includes('https://learn.chatgpt.com/docs/changelog/rss.xml'))
+  assert.deepEqual(news.codex.items.map((m:{anchor:string})=>m.anchor),['#stable','#release'])
+})
 test('official announcement checks are cached and retain the last success on network failure',async t=>{
   const {db}=setup()
   let calls=0
