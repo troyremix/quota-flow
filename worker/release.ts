@@ -1,14 +1,17 @@
-export type Release={format:1;revision:string;assets:Record<string,[string,string]>}
+export type Release={format:1;accountSync:1;revision:string;assets:Record<string,[string,string]>}
 
 // Only public, pre-tested frontend files are fetched. The private database and
 // all authentication are handled locally by the Worker on the same origin.
-const source='https://raw.githubusercontent.com/troyremix/quota-flow/gh-pages/quotaflow-release.bin'
+const sources=[
+  'https://troyremix.github.io/quota-flow/quotaflow-release.bin',
+  'https://raw.githubusercontent.com/troyremix/quota-flow/gh-pages/quotaflow-release.bin'
+]
 const revision=/^[0-9a-f]{40}$/
 const validPath=/^\/(?:index\.html|sw\.js|manifest\.webmanifest|(?:icons|assets)\/[A-Za-z0-9._-]+\.(?:css|js|webp|woff2|png|svg))$/
 export function validRelease(value:unknown):value is Release{
   if(!value || typeof value!=='object')return false
   const r=value as Release
-  if(r.format!==1 || typeof r.revision!=='string'||!revision.test(r.revision)||!r.assets||typeof r.assets!=='object')return false
+  if(r.format!==1 || r.accountSync!==1 || typeof r.revision!=='string'||!revision.test(r.revision)||!r.assets||typeof r.assets!=='object')return false
   if(!r.assets['/index.html']||!r.assets['/sw.js']||!r.assets['/manifest.webmanifest'])return false
   const files=Object.entries(r.assets)
   return files.length<120 && files.every(([key,v])=>validPath.test(key)&&Array.isArray(v)&&v.length===2&&typeof v[0]==='string'&&
@@ -16,8 +19,8 @@ export function validRelease(value:unknown):value is Release{
     typeof v[1]==='string'&&v[1].length>0&&v[1].length%4===0&&!/[^A-Za-z0-9=+/]/.test(v[1]))
 }
 
-async function load():Promise<Release>{
-  const res=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(4000)})
+async function load(source:string):Promise<Release>{
+  const res=await fetch(source,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(2200)})
   if(!res.ok||!res.body)throw Error('release-unavailable-'+res.status)
   if(+(res.headers.get('content-length')||0)>1_500_000)throw Error('too-large')
   const read=res.body.pipeThrough(new DecompressionStream('gzip')).getReader()
@@ -34,13 +37,18 @@ async function load():Promise<Release>{
   return release
 }
 
+async function latest(){
+  try{return await load(sources[0])}
+  catch{return load(sources[1])}
+}
+
 let cached:Release|undefined
 let nextCheck=0
 let pending:Promise<void>|undefined
 let lastStatus='initial'
 export async function frontend(fallback:Release,now=Date.now()){
   if(now>=nextCheck){
-    if(!pending)pending=load().then(pkg=>{
+    if(!pending)pending=latest().then(pkg=>{
       cached=pkg
       lastStatus='current'
     }).catch((e:unknown)=>{

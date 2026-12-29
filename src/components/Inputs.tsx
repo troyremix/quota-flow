@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {ChevronDown, X} from 'lucide-react'
 import {digit, type Period, type Quota,round,displayPercent,periods} from '../core/schema'
 import {dateInput,dateValue,nextDefault,periodLabels, scheduleName} from '../core/quota'
@@ -9,7 +9,9 @@ export function NumberBox({value,onChange,max=1e15,min=0,whole=false,unit,label,
   value:number|null;onChange:(value:number|null)=>void;max?:number;min?:number;whole?:boolean;unit?:string;label:string;placeholder?:string;disabled?:boolean
 }){
   const [text,setText]=useState(value===null?'':String(value))
+  const input=useRef<HTMLInputElement>(null)
   useEffect(()=>{
+    if(input.current===document.activeElement && text==='')return
     if(value===null)setText('')
     else if(text==='' || Number(text)!==value)setText(String(value))
   },[value]) // Keep a trailing decimal point while the user is typing.
@@ -22,9 +24,9 @@ export function NumberBox({value,onChange,max=1e15,min=0,whole=false,unit,label,
     setText(next)
     onChange(amount)
   }
-  return <span className="number-box"><input inputMode={whole?'numeric':'decimal'} type="text" value={text}
+  return <span className="number-box"><input ref={input} inputMode={whole?'numeric':'decimal'} type="text" value={text}
     placeholder={placeholder} onChange={e=>change(e.target.value)} aria-label={label} disabled={disabled}
-    onBlur={()=>{if(value!==null){setText(String(Math.max(min,value)));onChange(Math.max(min,value))}}}/>
+    onBlur={()=>{if(value!==null){setText(String(Math.max(min,value)));if(value<min)onChange(min)}}}/>
     {unit&&<span>{unit}</span>}</span>
 }
 export function DateBox({value,change,label,min,max}:{value:number|null;change:(value:number|null)=>void;label:string;min?:number;max?:number}){
@@ -33,7 +35,7 @@ export function DateBox({value,change,label,min,max}:{value:number|null;change:(
 }
 export function UsageFields({q,set}:{q:Quota;set:(q:Quota)=>void}){
   const [left,setLeft]=useState(false)
-  const used=left?round(q.cap-q.used):q.used
+  const used=left?Math.max(0,round(q.cap-q.used)):q.used
   const percent=q.cap===0?0:Math.max(0,Math.min(100,used*100/q.cap))
   const change=(n:number)=>set({...q,used:round(left?q.cap-n:n)})
   return <div className="usage-fields">
@@ -74,10 +76,11 @@ export function QuotaFields({q,set,remove,index}:{q:Quota;set:(q:Quota)=>void;re
         }}>
           {['%','次','条','积分','tokens','USD'].map(u=><option key={u}>{u}</option>)}<option value="custom">自定义</option>
         </Select></label>
-        <label>总额度<NumberBox value={q.cap} onChange={cap=>set({...q,cap:cap||0,used:Math.min(q.used,cap||0)})} disabled={q.unit==='%'} label="总额度"/></label>
+        <label>总额度<NumberBox value={q.cap} onChange={cap=>set({...q,cap:cap||0})} disabled={q.unit==='%'} label="总额度"/></label>
       </div>
       {custom&&<label>自定义单位<input value={q.unit} maxLength={16} onChange={e=>set({...q,unit:e.target.value})} placeholder="如 图片"/></label>}
       <UsageFields q={q} set={set}/>
+      {q.cap>0&&q.used>q.cap&&<p className="error-line">已用量超过新上限，请核对用量或总额度。</p>}
       <div className="pair">
         <label>重置周期<Select value={q.period} onChange={e=>changePeriod(e.target.value as Period)}>
           {periods.map(p=><option key={p} value={p}>{periodLabels[p]}</option>)}

@@ -1,9 +1,9 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
 import {AppContext, type Controller, type Modal, type Page, type Route, useApp} from './context'
 import {analyze, dayName, reconcile} from './core/quota'
 import {dataSchema} from './core/schema'
-import {privateSync, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
+import {privateSync, SizeLimitError, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
 import {Home} from './components/Home'
 import {Subscriptions, Projects, Sessions} from './components/Pages'
 import {Modals} from './components/Modals'
@@ -28,7 +28,7 @@ function Navigation(){
     aria-current={route.page===id?'page':undefined} className={'nav-item'+(route.page===id?' active':'')}>
     <Icon size={19} strokeWidth={1.9}/><span>{nav}</span>
   </button>)
-  const alert=status==='conflict'||status==='offline'
+  const alert=status==='conflict'||status==='offline'||status==='large'
   return <>
     <header className="topbar"><div className="frame topbar-in">
       <button className="brand" aria-label="QuotaFlow 首页" onClick={()=>go('home')}>
@@ -65,8 +65,8 @@ function Header(){
   }
   const action=page==='projects'?'新建项目':page==='subscriptions'||!stats.active.length?'添加订阅':'记录会话'
   return <>
-    {space==='personal'&&(status==='conflict'||status==='offline')&&<button className="sync-banner" onClick={()=>open({type:'sync'})}><WifiOff size={16}/>
-      {status==='conflict'?'其他设备也有修改，点此选择要保留的版本':'当前修改已保存在本机，点此检查同步'}</button>}
+    {space==='personal'&&(status==='conflict'||status==='offline'||status==='large')&&<button className="sync-banner" onClick={()=>open({type:'sync'})}><WifiOff size={16}/>
+      {status==='large'?'数据超过同步上限，点此备份本机记录':status==='conflict'?'其他设备也有修改，点此选择要保留的版本':'当前修改已保存在本机，点此检查同步'}</button>}
     <div className="page-heading">
       <div className="page-label"><h1>{pages.find(p=>p.id===page)?.title}</h1>
         {page==='home'&&<span className="date"><CalendarDays size={16}/>{dayName(now)}</span>}
@@ -93,11 +93,14 @@ function Dashboard({initial}:{initial:Book}){
   const timer=useRef<number>(0)
   const busy=useRef(false)
   const dialogOpen=dialogs.length>0
+  const blocking=useRef(false)
+  blocking.current=dialogOpen && dialogs.at(-1)?.type!=='sync'
   const {active:space}=book
   const raw=book[space].ledger
-  const data=reconcile(raw,now)
-  const stats=analyze(data,now)
-  const open=(m:Modal)=>show(d=>[...d,m])
+  const data=useMemo(()=>reconcile(raw,now),[raw,now])
+  const myData=useMemo(()=>space==='personal'?data:reconcile(book.personal.ledger,now),[space,data,book.personal.ledger,now])
+  const stats=useMemo(()=>analyze(data,now),[data,now])
+  const open=(m:Modal)=>{blocking.current=m.type!=='sync';show(d=>[...d,m])}
   const back=()=>show(d=>d.slice(0,-1))
   const close=useCallback(()=>show([]),[])
   const notify=useCallback((msg:string)=>{
@@ -126,17 +129,25 @@ function Dashboard({initial}:{initial:Book}){
     setStatus('syncing')
     try{
       const remote=await syncDoc(previous,mode)
-      if(bookRef.current.personal.stamp!==previous.stamp){
+      const latest=bookRef.current.personal
+      if(latest.stamp!==previous.stamp){
+        // A save queued during our own PUT is based on the newly acknowledged
+        // snapshot. Advance its base revision but leave the later edits dirty.
+        if(!mode&&previous.dirty&&latest.dirty&&latest.rev===previous.rev&&remote.ledger===previous.ledger&&remote.rev===previous.rev+1){
+          const personal=await storeDoc('personal',latest,{rev:remote.rev,lastSync:Date.now()})
+          replace({...bookRef.current,personal})
+        }
         setStatus('syncing')
         window.setTimeout(()=>void sync(),250)
         return
       }
       if(remote.conflict){setStatus('conflict');return}
+      if(!mode&&!previous.dirty&&blocking.current&&remote.rev!==previous.rev)return
       if(remote.ledger && (remote.rev!==previous.rev || previous.dirty || mode)){
         const personal=await storeDoc('personal',previous,{ledger:remote.ledger,rev:remote.rev,dirty:false,lastSync:Date.now()})
         const current=bookRef.current
         let active=current.active
-        if(!previous.rev && !previous.dirty && active==='demo' && personal.ledger.subs.length>0){
+        if(!previous.rev && !previous.dirty && active==='demo' && (personal.ledger.subs.length||personal.ledger.projects.length||personal.ledger.sessions.length)){
           active='personal'
           void selectSpace('personal')
         }
@@ -144,7 +155,7 @@ function Dashboard({initial}:{initial:Book}){
       }
       setStatus('synced')
       if(mode){close();notify('已完成同步')}
-    }catch{setStatus('offline')}
+    }catch(e){setStatus(e instanceof SizeLimitError?'large':'offline')}
     finally{busy.current=false}
   },[close,notify,replace])
 
@@ -180,7 +191,9 @@ function Dashboard({initial}:{initial:Book}){
       if(document.hidden)return
       setNow(Date.now())
       if(dialogOpen||busy.current) return
-      const latest=await readBook()
+      const start=bookRef.current
+      const latest=await readBook().catch(()=>null)
+      if(!latest||blocking.current||busy.current||start!==bookRef.current)return
       if(bookRef.current.personal.stamp!==latest.personal.stamp || bookRef.current.demo.stamp!==latest.demo.stamp)
         replace({...latest,active:bookRef.current.active})
       void sync()
@@ -188,20 +201,26 @@ function Dashboard({initial}:{initial:Book}){
     document.addEventListener('visibilitychange',refresh)
     window.addEventListener('online',refresh)
     window.addEventListener('pageshow',refresh)
-    if(!dialogOpen) void sync()
+    if(!dialogOpen) void refresh()
     const id=window.setInterval(refresh,60000)
-    const tick=window.setInterval(()=>{if(!document.hidden)setNow(Date.now())},15000)
+
     return ()=>{
       document.removeEventListener('visibilitychange',refresh)
       window.removeEventListener('online',refresh)
       window.removeEventListener('pageshow',refresh)
       clearInterval(id)
-      clearInterval(tick)
     }
   },[dialogOpen,sync,replace])
 
+  // Recompute at the first effective boundary, even when a form is open.
+  useEffect(()=>{
+    const next=stats.active.reduce((closest,v)=>Math.min(closest,v.nearest.q.next??Infinity),Infinity)
+    const delay=Math.min(15000,Math.max(16,next-Date.now()+1))
+    const id=window.setTimeout(()=>{if(!document.hidden)setNow(Date.now())},delay)
+    return ()=>clearTimeout(id)
+  },[stats,now])
   const modal=dialogs[dialogs.length-1]||null
-  return <AppContext.Provider value={{route,go,open,back,close,modal,data,myData:reconcile(book.personal.ledger,now),now,space,stats,save,select,notify,sync,status,lastSync:book.personal.lastSync}}>
+  return <AppContext.Provider value={{route,go,open,back,close,modal,data,myData,now,space,stats,save,select,notify,sync,status,lastSync:book.personal.lastSync}}>
     <Navigation/>
     <main className="frame"><Header/>
       {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}

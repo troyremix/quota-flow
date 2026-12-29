@@ -1,7 +1,6 @@
 import {openDB, type DBSchema} from 'idb'
 import {sampleData} from './demo'
 import {dataSchema,emptyLedger,uid,type Ledger} from './schema'
-import {reconcile} from './quota'
 
 export const privateSync = import.meta.env.VITE_PRIVATE_SYNC==='true' || document.querySelector('meta[name=quotaflow-sync]')?.getAttribute('content')==='account'
 export type Space='personal'|'demo'
@@ -49,23 +48,23 @@ export async function storeDoc(space:Space,prev:Doc,patch:Partial<Doc>){
   await tx.done
   return next
 }
-export function withResets(doc:Doc,now=Date.now()):Doc{
-  const ledger=reconcile(doc.ledger,now)
-  return doc.ledger===ledger?doc:{...doc,ledger}
-}
 
+export class SizeLimitError extends Error {}
 export type Remote={rev:number;ledger:Ledger|null}
 export async function syncDoc(doc:Doc,force?:'local'|'remote'):Promise<Remote & {conflict?:boolean}>{
   if(!privateSync) throw new Error('当前版本使用本机存储')
   const headers={'Content-Type':'application/json','X-QuotaFlow':'1'}
   const endpoint=new URL('api/ledger',document.baseURI)
-  const options:RequestInit={cache:'no-store',headers,signal:AbortSignal.timeout(14000)}
+  const options:RequestInit={cache:'no-store',headers,redirect:'error',signal:AbortSignal.timeout(14000)}
   let rev=doc.rev
   const read=async()=>{
-    const res=await fetch(endpoint,options)
+    const probe=!doc.dirty&&!force&&doc.rev>0
+    const res=await fetch(endpoint,probe?{...options,headers:{...headers,'X-QuotaFlow-Revision':String(doc.rev)}}:options)
     if(!res.ok) throw new Error('无法连接到个人空间')
     const obj=await res.json()
-    if(!Number.isInteger(obj.rev)) throw new Error('云端版本异常')
+    if(!Number.isSafeInteger(obj.rev)||obj.rev<0) throw new Error('云端版本异常')
+    if(probe&&obj.unchanged===true&&obj.rev===doc.rev)return {rev:doc.rev,ledger:doc.ledger}
+    if(obj.rev>0&&!obj.ledger)throw new Error('云端数据异常')
     return {rev:obj.rev as number,ledger:obj.ledger?dataSchema.parse(obj.ledger):null}
   }
   if(force==='remote'||(!doc.dirty&&!force))return read()
@@ -76,7 +75,8 @@ export async function syncDoc(doc:Doc,force?:'local'|'remote'):Promise<Remote & 
     if(JSON.stringify(remote.ledger)===JSON.stringify(doc.ledger)) return remote
     return {...remote,conflict:true}
   }
-  if(!res.ok) throw new Error('未能保存到个人空间')
+  if(res.status===413)throw new SizeLimitError()
+  if(!res.ok || (await res.json()).rev!==rev+1) throw new Error('未能保存到个人空间')
   return {rev:rev+1,ledger:doc.ledger}
 }
 

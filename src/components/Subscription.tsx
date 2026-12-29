@@ -3,7 +3,7 @@ import {Check, ChevronDown, ChevronRight, CircleHelp, ClipboardPaste, FileUp, Pa
 import {useApp} from '../context'
 import {catalog,preset} from '../core/catalog'
 import {currencies,displayPercent,providers,subSchema,unitText,type Provider,type Quota,type Subscription} from '../core/schema'
-import {actual,countdown,dateStamp,elapsed,getView,makeQuota,replaceSubscription,resetWindow,scheduleName} from '../core/quota'
+import {actual,countdown,dateStamp,elapsed,getView,makeQuota,pace,lastUpdate,replaceSubscription,resetWindow,scheduleName} from '../core/quota'
 import {draftOf,saveSubscription,setNext} from '../core/edit'
 import {applyReadings,parseReadings} from '../core/importer'
 import {Bar,Confirm,Edit,ErrorLine,Logo,SaveFooter,Select,Sheet} from './kit'
@@ -15,7 +15,8 @@ function validate(s:Subscription){
   for(const q of s.quotas){
     if(!q.title.trim()) throw new Error('请填写每项额度的名称')
     if(!q.unit.trim()||q.cap<=0) throw new Error(q.title+' 的总额度需大于零，并填写单位')
-    if((q.next!==null && (!Number.isFinite(q.next)||q.next<=Date.now())) || (q.period!=='manual'&&q.period!=='once'&&q.next===null))
+    if(q.used>q.cap||q.used<0) throw new Error(q.title+' 的用量需要在 0 和总额度之间')
+    if(!s.paused&&((q.next!==null && (!Number.isFinite(q.next)||q.next<=Date.now())) || (q.period!=='manual'&&q.period!=='once'&&q.next===null)))
       throw new Error('请为「'+q.title+'」选择将来的重置时间')
   }
   if(!subSchema.safeParse(s).success) throw new Error('请检查每项额度的数值和时间')
@@ -80,7 +81,8 @@ function SubName({sub}:{sub:Subscription}){
 
 export function SubscriptionDetail({sub}:{sub:Subscription}){
   const {data,open,go,save,now}=useApp()
-  const [reset,setReset]=useState<Quota>()
+  const [resetId,setReset]=useState<string>()
+  const reset=sub.quotas.find(q=>q.id===resetId)
   const [restart,setRestart]=useState(false)
   const [showAll,expand]=useState(false)
   const sessions=data.sessions.filter(s=>s.subId===sub.id)
@@ -101,7 +103,8 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
     <div className="form-grid">
       <div className="form-between"><SubName sub={sub}/><Edit onClick={()=>open({type:'subscription',sub})}/></div>
       {sub.quotas.map(q=>{
-        const v=getView(q,data.sessions)
+        const v=getView(q,sessions)
+        const plan=sub.paused?'':pace(v,now)
         return <section className="field-card quota-detail" key={q.id}>
           <div className="form-between"><h3>{q.title}</h3><strong>剩余 {displayPercent(v.remaining)}</strong></div>
           <Bar label={q.title+'已用'} value={v.ratio} color={catalog[sub.provider].color}/>
@@ -110,9 +113,10 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
             <div><dt>重置周期</dt><dd>{scheduleName(q)}</dd></div>
             <div><dt>下次重置</dt><dd>{q.next===null?'未安排':dateStamp(q.next)+' · '+countdown(q.next,now,true)+'后'}</dd></div>
             <div><dt>累计重置</dt><dd>{q.count} 次</dd></div>
-            <div><dt>上次更新</dt><dd>{elapsed(Math.max(q.measuredAt,q.cycleStart,...sessions.filter(s=>s.amounts.some(a=>a.id===q.id&&a.amount>0)).map(s=>s.at)),now)}</dd></div>
+            <div><dt>上次更新</dt><dd>{elapsed(lastUpdate(q,sessions),now)}</dd></div>
           </dl>
-          {!sub.paused&&<button className="text-btn" onClick={()=>{setReset(q);setRestart(false)}}><RotateCcw size={15}/>手动重置</button>}
+          {plan&&<p className="hint plan-line">{plan}</p>}
+          {!sub.paused&&<button className="text-btn" onClick={()=>{setReset(q.id);setRestart(false)}}><RotateCcw size={15}/>手动重置</button>}
         </section>
       })}
       {url&&<a href={url} rel="noreferrer" target="_blank" className="text-btn external">打开 {catalog[sub.provider].name} 官方页面</a>}

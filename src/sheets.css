@@ -135,3 +135,7 @@ h3+.hint,.form-between+.hint{margin-top:5px}
 .error-line{gap:8px;color:#b63437;font-size:.9rem;padding:11px 13px;border-radius:10px;background:#fff2f1;margin-bottom:13px}
 @keyframes sheet-in{from{opacity:0;transform:translateY(10px) scale(.99)}}
 @media(hover:hover){.setting-line:hover,.brand-picker button:hover,.icon-choices button:hover{background:var(--hover)}}
+
+.quota-detail .plan-line{background:#eef5ff;color:#315e9a;padding:9px 12px;border-radius:10px;line-height:1.5}
+.countdown small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media(max-width:743px){.countdown small{max-width:min(125px,34vw)}}

@@ -65,7 +65,8 @@ function Sync(){
   return <Sheet title="数据与同步" back>
     <div className="form-grid">
       <div className="note-box">
-        <h3>{!privateSync?'仅保存在此设备':({synced:'已同步',syncing:'正在同步',offline:'离线 · 已保存在本机',conflict:'其他设备也有修改',local:'仅本机'})[status]}</h3>
+        <h3>{!privateSync?'仅保存在此设备':({large:'超出同步容量 · 已保存在本机',synced:'已同步',syncing:'正在同步',offline:'离线 · 已保存在本机',conflict:'其他设备也有修改',local:'仅本机'})[status]}</h3>
+        {status==='large'&&<p>个人空间文件过大。请先导出完整备份，再精简会话笔记或历史记录。单次同步最多 8 MB，压缩存储也有容量限制。</p>}
         {lastSync>0&&<p>上次保存至云端 · {dateStamp(lastSync)}</p>}
       </div>
       <div className="prose">{privateSync?<><p>个人空间通过当前登录账号同步。打开应用或切换回前台时会检查更新，网络中断时可继续记录。</p><p>不同设备同时编辑时，可以先导出本机备份，再选择要保留的版本。</p></>:

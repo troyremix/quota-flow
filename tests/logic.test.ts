@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DateTime } from 'luxon'
-import { activity, actual, analyze, HOUR, makeQuota, overview, reconcile, resetsSince, resetWindow, rollover } from '../src/core/quota'
+import { activity, actual, analyze, HOUR, makeQuota, pace, getView, overview, reconcile, resetsSince, resetWindow, rollover } from '../src/core/quota'
 import { dataSchema, emptyLedger, type Session, uid } from '../src/core/schema'
 import { draftOf, saveSession, saveSubscription } from '../src/core/edit'
 import { sampleData } from '../src/core/demo'
@@ -106,4 +106,32 @@ test('invalid values, duplicate records and unsafe links are rejected',()=>{
   assert.equal(dataSchema.safeParse({...data,subs:[s,s]}).success,false)
   assert.equal(dataSchema.safeParse({...data,subs:[{...s,quotas:[{...q,cap:0}]}]}).success,false)
   assert.equal(dataSchema.safeParse({...data,sessions:[{...session,link:'javascript:alert(1)'}]}).success,false)
+})
+
+test('a nearly empty longer window takes precedence over short-window urgency',()=>{
+  const week={...makeQuota('week',now),used:98,next:now+90*HOUR}
+  const limited={...s,quotas:[q,week]}
+  const other=preset('gemini',now)
+  other.quotas[0].next=now+HOUR*5
+  const stats=analyze({...data,subs:[limited,other]},now)
+  assert.equal(stats.priority.sub.id,other.id)
+  assert.equal(stats.views[0].constrained?.q.id,week.id)
+  assert.equal(stats.views[0].remaining,2)
+  assert.equal(stats.views[0].nearest.q.id,q.id)
+  assert.equal(stats.views[0].primary.q.id,week.id)
+  assert.equal(analyze({...data,subs:[limited]},now).priority.sub.id,s.id)
+})
+test('pacing is per window, unit and actual time to reset',()=>{
+  assert.equal(pace(getView({...q,used:40,next:now+2*HOUR},[]),now),'按剩余时间均分，每小时约 30 个百分点')
+  assert.equal(pace(getView({...q,cap:300,unit:'条',used:150,next:now+72*HOUR},[]),now),'按剩余时间均分，每天约 50 条')
+  assert.equal(pace(getView(q,[]),now),'重置前还可用 76%')
+  assert.equal(pace(getView({...q,next:null},[]),now),'')
+  assert.equal(pace(getView({...q,used:100},[]),now),'')
+})
+
+test('an editor left open over a reset cannot overwrite the new allowance',()=>{
+  const stale=draftOf(data,s)
+  const updated=reconcile(data,q.next)
+  assert.throws(()=>saveSubscription(updated,stale,q.next+100),/编辑期间重置/)
+  assert.equal(actual(updated.subs[0].quotas[0],updated.sessions),0)
 })

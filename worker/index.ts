@@ -13,7 +13,10 @@ export default {
       }
     }
     if(!['GET','HEAD'].includes(request.method))return new Response('Not found',{status:404})
-    const {release,source,status}=await frontend(EMBEDDED)
+    // Content-hashed files can be served without contacting the publication
+    // service, including when the device has just come back online.
+    const known=url.pathname.startsWith('/assets/') && EMBEDDED.assets[url.pathname]
+    const {release,source,status}=known?{release:EMBEDDED,source:'embedded',status:'current'}:await frontend(EMBEDDED)
     if(url.pathname==='/build-info.json')return Response.json({source,status,revision:release.revision},{headers:{'Cache-Control':'private, no-store'}})
     const key=url.pathname==='/'?'/index.html':url.pathname
     const asset=release.assets[key]||EMBEDDED.assets[key]

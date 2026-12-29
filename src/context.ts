@@ -20,7 +20,7 @@ export type Controller={
   modal:Modal|null; open:(modal:Modal)=>void;back:()=>void;close:()=>void
   save:(data:Ledger,message:string,space?:Space,keepOpen?:boolean)=>Promise<void>
   select:(space:Space)=>void;notify:(message:string)=>void
-  status:'local'|'syncing'|'offline'|'synced'|'conflict';lastSync:number
+  status:'local'|'syncing'|'offline'|'synced'|'conflict'|'large';lastSync:number
   sync:(mode?:'local'|'remote')=>void
 }
 

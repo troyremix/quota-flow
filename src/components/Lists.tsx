@@ -42,6 +42,7 @@ function SubRow({view,full}:{view:View;full:boolean}){
   const {open,now}=useApp()
   const {sub,primary:v,nearest:n,count}=view
   const q=n.q
+  const split=q.id!==v.q.id && !sub.paused && q.next!==null
   const next=q.next
   const timed=next!==null
   const soon=timed && next-now<=HOUR
@@ -55,7 +56,7 @@ function SubRow({view,full}:{view:View;full:boolean}){
     if(id==='time')open({type:'detail',id:sub.id})
   }
   return <div className={'sub-row'+(sub.paused?' paused':'')}>
-    <button className="sub-grid sub-body" onClick={()=>open({type:'detail',id:sub.id})} aria-label={sub.name+' 详情，已用 '+percentage+'，'+title}>
+    <button className="sub-grid sub-body" onClick={()=>open({type:'detail',id:sub.id})} aria-label={sub.name+' 详情，'+(split?v.q.title:'')+'已用 '+percentage+'，'+(split?q.title:'')+title}>
       <span className="sub-info">
         <Logo provider={sub.provider}/>
         <span><strong>{sub.name}</strong><small>{sub.plan||v.q.title}</small></span>
@@ -65,11 +66,11 @@ function SubRow({view,full}:{view:View;full:boolean}){
           <Bar value={v.ratio} color={logoColor} label={sub.name+' 已用'}/>
           <b className={v.ratio>=90?'red':''}><i>已用 </i>{percentage}</b>
         </span>
-        {full&&<small>{digit(v.used)} / {digit(v.q.cap)} {v.q.unit==='%'?'%':v.q.unit} · {v.q.title}</small>}
+        {full?<small>{digit(v.used)} / {digit(v.q.cap)} {v.q.unit} · {v.q.title}</small>:split&&<small>{v.q.title}已用</small>}
       </span>
       <span className={'countdown'+(soon&&!sub.paused?' soon':'')}>
         <b>{title}<i>{timed&&!sub.paused?'后重置':''}</i></b>
-        <small>{!sub.paused&&timed?shortDate(next,now):!sub.paused?q.title:'暂停跟踪'}</small>
+        <small>{split?q.title:!sub.paused&&timed?shortDate(next,now):!sub.paused?q.title:'暂停跟踪'}</small>
       </span>
       <span className="reset-count">{count}<small> 次</small></span>
       {full&&<span className="price">{sub.price===null?'未设置':<>{sub.currency==='USD'?'$':sub.currency==='CNY'?'¥':sub.currency+' '}{digit(sub.price)}<small> / {sub.billing==='month'?'月':'年'}</small></>}</span>}

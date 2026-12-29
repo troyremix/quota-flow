@@ -13,6 +13,7 @@ export function saveSubscription(data:Ledger, draft:Subscription, at:number, sou
   const changes:Change[]=[]
   const quotas=draft.quotas.map(q=>{
     const old=existing?.quotas.find(w=>w.id===q.id)
+    if(old && q.cycleStart!==old.cycleStart)throw new Error('「'+q.title+'」已在编辑期间重置，请重新打开后再填写')
     const nextChanged=old?.next!==q.next
     const oldUsed=old ? actual(old,data.sessions):0
     const update=!old || oldUsed!==q.used || old.unit!==q.unit || old.cap!==q.cap || confirmIds.includes(q.id)

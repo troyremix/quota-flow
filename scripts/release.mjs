@@ -14,7 +14,7 @@ export async function pack(dir='dist'){
   }
   for(const name of ['/index.html','/sw.js','/manifest.webmanifest'])if(!assets[name])throw Error('Missing '+name)
   const revision=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
-  return {format:1,revision,assets}
+  return {format:1,accountSync:1,revision,assets}
 }
 
 if(import.meta.url===pathToFileURL(process.argv[1]).href){

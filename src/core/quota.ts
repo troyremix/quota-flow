@@ -1,5 +1,5 @@
 import {DateTime} from 'luxon'
-import {localZone, round, uid, type Ledger, type Quota, type Change, type Session, type Period, type Subscription} from './schema'
+import {localZone, round, uid, digit, unitText, type Ledger, type Quota, type Change, type Session, type Period, type Subscription} from './schema'
 
 export const HOUR=3_600_000
 export const periodLabels:Record<Period,string>={
@@ -125,20 +125,48 @@ export function getView(q:Quota,sessions:Session[]){
   const left=Math.max(0,round(q.cap-used))
   return {q,used,left,ratio:Math.min(100,100*used/q.cap),remaining:left*100/q.cap}
 }
+// Each window is budgeted in its own units. A weekly percentage is not
+// interchangeable with a short-window percentage or a request count.
+export function pace(view:ReturnType<typeof getView>,now:number){
+  const {q,left}=view
+  if(q.next===null || q.next<=now || left<=0)return ''
+  const hours=(q.next-now)/HOUR
+  const unit=q.unit==='%'?'个百分点':q.unit
+  if(hours<=1)return '重置前还可用 '+unitText(left,q.unit)
+  const daily=hours>=24
+  const rate=left/(daily?hours/24:hours)
+  const amount=rate<0.01?'不到 0.01':digit(Math.round(rate*100)/100)
+  return '按剩余时间均分，每'+(daily?'天':'小时')+'约 '+amount+' '+unit
+}
+
+export function lastUpdate(q:Quota,sessions:Session[]){
+  return sessions.reduce((at,s)=>s.at>at && s.amounts.some(a=>a.id===q.id && a.amount>0)?s.at:at,Math.max(q.measuredAt,q.cycleStart))
+}
+
 export function overview(sub:Subscription,sessions:Session[]){
   const windows=sub.quotas.map(q=>getView(q,sessions)).sort((a,b)=>b.ratio-a.ratio || (a.q.next??Infinity)-(b.q.next??Infinity))
   const primary=windows[0]
   const nearest=[...windows].sort((a,b)=>(a.q.next??Infinity)-(b.q.next??Infinity))[0]
-  return {sub,windows,primary,nearest,remaining:primary.remaining, count:windows.reduce((sum,w)=>sum+w.q.count,0)}
+  // A short timer is misleading when a different, longer limit is almost spent.
+  const constrained=windows.find(w=>w.remaining<=15 && (w.q.next??Infinity)>(nearest.q.next??Infinity))
+  const updatedAt=Math.min(lastUpdate(nearest.q,sessions),lastUpdate(primary.q,sessions))
+  return {sub,windows,primary,nearest,constrained,updatedAt,remaining:primary.remaining,count:windows.reduce((sum,w)=>sum+w.q.count,0)}
 }
 export type View=ReturnType<typeof overview>
 export function analyze(data:Ledger,now:number){
-  const views=data.subs.map(s=>overview(s,data.sessions))
+  const grouped=new Map<string,Session[]>()
+  for(const row of data.sessions){
+    const list=grouped.get(row.subId)
+    if(list)list.push(row)
+    else grouped.set(row.subId,[row])
+  }
+  const views=data.subs.map(s=>overview(s,grouped.get(s.id)??[]))
   const active=views.filter(v=>!v.sub.paused)
   const available=active.filter(v=>v.primary.left>0)
-  const soonest=[...available].filter(v=>v.nearest.q.next!==null)
-    .sort((a,b)=>(a.nearest.q.next!-b.nearest.q.next!)||b.remaining-a.remaining)[0]
-  const priority=soonest || [...available].sort((a,b)=>b.remaining-a.remaining)[0]
+  const priority=[...available].sort((a,b)=>
+    Number(!!a.constrained)-Number(!!b.constrained)||
+    (a.nearest.q.next??Infinity)-(b.nearest.q.next??Infinity)||b.remaining-a.remaining
+  )[0]
   const average=active.length?active.reduce((sum,v)=>sum+v.remaining,0)/active.length:null
   const today=resetsSince(data.changes,startOfDay(now))
   const warning=active.filter(v=>v.remaining<=15 || (v.nearest.q.next!==null&&v.nearest.q.next-now<=2*HOUR))
@@ -167,8 +195,9 @@ export function activity(sessions:Session[],now:number,days:number){
   })
   const map=new Map(points.map(p=>[p.stamp,p]))
   for(const session of sessions){
-    const p=map.get(startOfDay(session.at))
-    if(p && session.at<=now){p.count++;p.minutes+=session.minutes}
+    if(session.at<points[0].stamp||session.at>now) continue
+    const p=map.get(new Date(session.at).setHours(0,0,0,0))
+    if(p){p.count++;p.minutes+=session.minutes}
   }
   const prev=points.splice(0,days)
   return {points,count:points.reduce((n,p)=>n+p.count,0),previous:prev.reduce((n,p)=>n+p.count,0)}
