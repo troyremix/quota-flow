@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS quota_feeds (
+  owner TEXT PRIMARY KEY NOT NULL,
+  device TEXT NOT NULL,
+  paired_at INTEGER NOT NULL,
+  received_at INTEGER NOT NULL DEFAULT 0,
+  requested_at INTEGER NOT NULL DEFAULT 0,
+  payload TEXT NOT NULL DEFAULT '{}'
+);

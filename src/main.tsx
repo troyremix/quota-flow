@@ -3,6 +3,7 @@ import App from './App'
 import './style.css'
 import './sheets.css'
 import './mobile.css'
+import './live.css'
 
 createRoot(document.getElementById('root')!).render(<App/>)
 

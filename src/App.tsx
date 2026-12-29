@@ -1,7 +1,10 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Bell, CalendarDays, Check, ChevronDown, CreditCard, FileUp, FolderKanban, LayoutGrid, MessageSquareText, Plus, RefreshCw, Settings, WifiOff} from 'lucide-react'
 import {AppContext, type Controller, type Modal, type Page, type Route, useApp} from './context'
-import {analyze, dayName, reconcile} from './core/quota'
+import {dayName, reconcile} from './core/quota'
+import {dashboardStats,projectFeed,withoutReadings} from './core/projection'
+import {firstConnection,useLive} from './core/useLive'
+import {LiveStrip,RefreshButton} from './components/Live'
 import {dataSchema} from './core/schema'
 import {privateSync, SizeLimitError, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
 import {Home} from './components/Home'
@@ -56,14 +59,14 @@ function Navigation(){
 }
 
 function Header(){
-  const {route,now,open,stats,status,space}=useApp()
+  const {route,now,open,stats,status,space,links}=useApp()
   const page=route.page
   const add=()=>{
     if(page==='projects') open({type:'project'})
-    else if(page==='subscriptions'||!stats.active.length)open({type:'subscription'})
+    else if(page==='subscriptions'||!stats.plans.length)open({type:'subscription'})
     else open({type:'session',projectId:route.projectId,subId:route.subId})
   }
-  const action=page==='projects'?'新建项目':page==='subscriptions'||!stats.active.length?'添加订阅':'记录会话'
+  const action=page==='projects'?'新建项目':page==='subscriptions'||!stats.plans.length?'添加订阅':'记录会话'
   return <>
     {space==='personal'&&(status==='conflict'||status==='offline'||status==='large')&&<button className="sync-banner" onClick={()=>open({type:'sync'})}><WifiOff size={16}/>
       {status==='large'?'数据超过同步上限，点此备份本机记录':status==='conflict'?'其他设备也有修改，点此选择要保留的版本':'当前修改已保存在本机，点此检查同步'}</button>}
@@ -72,13 +75,14 @@ function Header(){
         {page==='home'&&<span className="date"><CalendarDays size={16}/>{dayName(now)}</span>}
       </div>
       <div className="heading-actions">
-        {page==='sessions'&&stats.views.length>0&&<button className="btn secondary update" aria-label="导入会话" onClick={()=>open({type:'historyImport'})}><FileUp size={17}/>导入</button>}
-        {(page==='home'||page==='subscriptions')&&stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
+        {page==='sessions'&&stats.plans.length+stats.views.length>0&&<button className="btn secondary update" aria-label="导入会话" onClick={()=>open({type:'historyImport'})}><FileUp size={17}/>导入</button>}
+        {(page==='home'||page==='subscriptions')&&(links.size?<RefreshButton/>:stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
           <RefreshCw size={17}/>更新额度
-        </button>}
+        </button>)}
         <button className={'btn primary'+(page==='home'?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
       </div>
     </div>
+    {privateSync&&(page==='home'||page==='subscriptions')&&<LiveStrip/>}
   </>
 }
 
@@ -86,7 +90,9 @@ function Dashboard({initial}:{initial:Book}){
   const [book,setBook]=useState(initial)
   const bookRef=useRef(initial)
   const [status,setStatus]=useState<Controller['status']>(privateSync?'syncing':'local')
-  const [now,setNow]=useState(Date.now)
+  const live=useLive()
+  const [clock,setNow]=useState(Date.now)
+  const now=clock+(privateSync?live.offset:0)
   const [route,setRoute]=useState<Route>(currentRoute)
   const [dialogs,show]=useState<Modal[]>([])
   const [toast,setToast]=useState('')
@@ -98,9 +104,14 @@ function Dashboard({initial}:{initial:Book}){
   blocking.current=dialogOpen && dialogs.at(-1)?.type!=='sync'
   const {active:space}=book
   const raw=book[space].ledger
-  const data=useMemo(()=>reconcile(raw,now),[raw,now])
-  const myData=useMemo(()=>space==='personal'?data:reconcile(book.personal.ledger,now),[space,data,book.personal.ledger,now])
-  const stats=useMemo(()=>analyze(data,now),[data,now])
+  const base=useMemo(()=>reconcile(raw,now),[raw,now])
+  const myData=useMemo(()=>space==='personal'?base:reconcile(book.personal.ledger,now),[space,base,book.personal.ledger,now])
+  const feed=space==='personal'?live.feed:null
+  const {data,links}=useMemo(()=>projectFeed(base,feed,now,live.status==='ready'),[base,feed,now,live.status])
+  const stats=useMemo(()=>dashboardStats(data,now,links,feed),[data,now,links,feed])
+  useEffect(()=>{
+    if(live.status==='ready'&&feed?.receivedAt)setNow(Date.now())
+  },[feed?.receivedAt,live.status])
   const open=(m:Modal)=>{blocking.current=m.type!=='sync';show(d=>[...d,m])}
   const back=()=>show(d=>d.slice(0,-1))
   const close=useCallback(()=>show([]),[])
@@ -123,6 +134,17 @@ function Dashboard({initial}:{initial:Book}){
     void selectSpace(active)
     go('home')
   }
+  const opened=useRef('')
+  useEffect(()=>{
+    if(!live.feed||dialogOpen||live.status!=='ready')return
+    const key=live.feed.device+'-'+live.feed.pairedAt
+    if(opened.current===key)return
+    opened.current=key
+    if(firstConnection(live.feed)&&bookRef.current.active==='demo'){
+      replace({...bookRef.current,active:'personal'})
+      void selectSpace('personal')
+    }
+  },[live.feed,live.status,dialogOpen,replace])
   const sync=useCallback(async (mode?:'local'|'remote')=>{
     if(!privateSync||busy.current) return
     busy.current=true
@@ -164,7 +186,7 @@ function Dashboard({initial}:{initial:Book}){
   // silently replacing a newer document from another window.
   const save:Controller['save']=async (ledger,message,target=space,keepOpen=false)=>{
     if(book[target].stamp!==bookRef.current[target].stamp) throw new Error('数据已更新，请重新打开再保存')
-    const clean=dataSchema.safeParse(ledger)
+    const clean=dataSchema.safeParse(target==='personal'?withoutReadings(ledger,links):ledger)
     if(!clean.success) throw new Error('数据格式有误，请检查填写的数值和时间')
     const doc=await storeDoc(target,book[target],{ledger:reconcile(clean.data,Date.now()),dirty:target==='personal'&&privateSync})
     replace({...bookRef.current,[target]:doc,active:target})
@@ -215,13 +237,14 @@ function Dashboard({initial}:{initial:Book}){
 
   // Recompute at the first effective boundary, even when a form is open.
   useEffect(()=>{
-    const next=stats.active.reduce((closest,v)=>Math.min(closest,v.nearest.q.next??Infinity),Infinity)
-    const delay=Math.min(15000,Math.max(16,next-Date.now()+1))
+    const reset=stats.planned.reduce((closest,w)=>Math.min(closest,w.next??Infinity),Infinity)
+    const next=stats.linked.reduce((at,l)=>l.snapshot&&l.snapshot.at+180000>now?Math.min(at,l.snapshot.at+180000):at,reset)
+    const delay=Math.min(15000,Math.max(16,next-now+1))
     const id=window.setTimeout(()=>{if(!document.hidden)setNow(Date.now())},delay)
     return ()=>clearTimeout(id)
   },[stats,now])
   const modal=dialogs[dialogs.length-1]||null
-  return <AppContext.Provider value={{route,go,open,back,close,modal,data,myData,now,space,stats,save,select,notify,sync,status,lastSync:book.personal.lastSync}}>
+  return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,select,notify,sync,status,lastSync:book.personal.lastSync}}>
     <Navigation/>
     <main className="frame"><Header/>
       {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}

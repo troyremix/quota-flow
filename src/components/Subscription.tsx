@@ -133,8 +133,8 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
 
 export function UsageEditor({subId,importMode}:{subId?:string;importMode?:boolean}){
   const {stats,data,save,now}=useApp()
-  const active=stats.active.map(x=>x.sub)
-  const initial=active.find(x=>x.id===subId) || stats.priority?.sub || active[0]
+  const active=stats.manual.filter(v=>!v.sub.paused).map(x=>x.sub)
+  const initial=active.find(x=>x.id===subId) || active.find(s=>s.id===stats.priority?.sub.id) || active[0]
   const [draft,set]=useState(()=>initial?draftOf(data,initial):null)
   const [show,showImport]=useState(!!importMode)
   const [help,showHelp]=useState(false)

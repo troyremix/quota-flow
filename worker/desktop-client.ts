@@ -1,0 +1,147 @@
+import {groupName,liveError,providersLive,SYNC_MS,windowName,type LiveFeed,type QuotaReport} from '../src/core/live'
+
+type BridgeEvent={type:'tick';device:string}|{type:'result';device:string;report:QuotaReport}
+type WebView={postMessage:(payload:string)=>void;addEventListener:(type:string,cb:(event:{data:BridgeEvent})=>void)=>void}
+const native=(window as Window & {chrome?:{webview?:WebView}}).chrome?.webview
+const button=(id:string)=>document.getElementById(id) as HTMLButtonElement
+const text=(id:string,value:string)=>{document.getElementById(id)!.textContent=value}
+const pair=button('pair'),sync=button('sync'),stop=button('stop')
+
+let device='',remote:string|null=null,receivedAt=-1,checked=false,inflight=false,readingAt=0,attempt=0
+let fallback=''
+const fmt=(n:number)=>new Date(n).toLocaleTimeString('zh-CN',{hour12:false})
+const valid=(value:string)=>/^[a-f0-9]{32}$/.test(value)
+async function api(body?:unknown,watch=false){
+  const res=await fetch('/api/live'+(watch?'?watch=1':''),{
+    method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,redirect:'error',cache:'no-store',
+    headers:{'X-QuotaFlow':'1','Content-Type':'application/json'},signal:AbortSignal.timeout(13000)
+  })
+  if(!res.ok){
+    if(res.status===401||res.status===403)throw Error('登录已失效，请在助手中点「重新登录」。')
+    if(res.status===409)throw Error('配对已改变，请确认当前连接。')
+    throw Error('未能同步到私密版，请检查网络或重新登录。')
+  }
+  return res.json()
+}
+function render(feed:LiveFeed|null){
+  remote=feed?.device??null
+  receivedAt=feed?.receivedAt||0
+  const connected=remote===device
+  checked=true
+  pair.hidden=connected;sync.hidden=stop.hidden=!connected
+  pair.textContent=remote?'改用这台电脑':'连接这台电脑'
+  text('title',connected?'已连接到我的空间':remote?'另一台电脑已连接':'准备连接')
+  text('hint',connected?'约每分钟自动读取一次。手机打开私密版即可查看。'+(receivedAt?' 最近联络 '+fmt(receivedAt):''):
+    remote?'更换来源将清除之前的自动读数，项目和会话不受影响。':'确认本机两个官方客户端已登录，再点下方按钮。请只连接自己的电脑。')
+  for(const p of providersLive){
+    const s=connected?feed?.[p]:null
+    const badge=button(p+'-badge')
+    badge.textContent=!s?'等待连接':s.status==='ok'?'已同步 '+fmt(s.at):'需要检查'
+    badge.className=!s?'':s.status==='ok'?'good':'bad'
+    const cmd=p==='codex'?'codex login':'agy login'
+    text(p+'-text',!s?(p==='codex'?'Codex CLI · ChatGPT 订阅':'Antigravity CLI · Google 账号'):
+      s.status==='ok'?s.windows.map(w=>groupName(w.group)+' '+windowName(w)+' 剩 '+(w.left===null?w.amount+' 次':w.left+'%')).join(' · '):
+      liveError[s.status]+'。'+(s.status==='missing'?'安装 '+(p==='codex'?'Codex CLI':'Antigravity CLI')+' 后重启助手。':'在终端运行 '+cmd+'，检查登录状态与客户端版本。'))
+  }
+}
+async function refresh(){
+  const {feed}=await api()
+  render(feed)
+}
+function warning(e:unknown){
+  checked=false
+  text('warning',e instanceof Error && /[\u4e00-\u9fa5]/.test(e.message)?e.message:'连接中断，正在重试。若持续无法连接，请重新登录。')
+}
+async function collect(){
+  const now=Date.now()
+  if(!checked||!device||device!==remote||readingAt||now-attempt<14000)return
+  attempt=readingAt=now
+  sync.disabled=true;sync.textContent='正在查询…'
+  try{
+    if(fallback){
+      const result=await local('collect')
+      await onMessage(result)
+    }else if(native)native.postMessage('collect')
+  }catch(e){readingAt=0;warning(e)}
+}
+async function tick(){
+  if(inflight)return
+  if(readingAt&&Date.now()-readingAt>40000){readingAt=0;sync.textContent='重试';sync.disabled=false}
+  if(readingAt)return
+  inflight=true
+  let due=false
+  try{
+    const state=await api(undefined,true)
+    if(!checked||state.device!==remote||state.receivedAt!==receivedAt)await refresh()
+    if(remote===device){
+      due=state.serverTime-state.receivedAt>=SYNC_MS-1000||state.requestedAt>state.receivedAt
+      if(Date.now()-attempt>=14000){sync.disabled=false;sync.textContent='立即同步'}
+    }
+    text('warning','')
+  }catch(e){warning(e)}
+  finally{inflight=false}
+  if(due)await collect()
+}
+async function onMessage(message:BridgeEvent){
+  if(!valid(message?.device))return
+  if(message.type==='tick'){
+    device=message.device
+    await tick()
+  }else if(message.type==='result'&&readingAt&&device===message.device&&device===remote){
+    try{
+      await api({action:'push',device,report:message.report})
+      await refresh()
+      text('warning','')
+      sync.textContent='同步完成'
+    }catch(e){warning(e)}
+    finally{readingAt=0}
+  }
+}
+async function change(connect:boolean){
+  if(inflight||!device)return
+  if((!connect||remote)&&!confirm(connect?'确认更换正在同步的电脑？':'确认断开并清除自动额度读数？'))return
+  inflight=true;pair.disabled=stop.disabled=true
+  try{
+    const {feed}=await api(connect?{action:'pair',device,previous:remote}:{action:'disconnect',device})
+    render(feed)
+    if(connect)await collect()
+    else{readingAt=0;attempt=0}
+  }catch(e){warning(e)}
+  finally{inflight=false;pair.disabled=stop.disabled=false}
+}
+pair.onclick=()=>void change(true)
+stop.onclick=()=>void change(false)
+sync.onclick=()=>void collect()
+
+// The optional browser route works when an identity provider blocks embedded
+// sign-in. Its temporary nonce is supplied by the running Windows app only.
+async function local(task:'hello'|'collect'):Promise<BridgeEvent>{
+  const [port,nonce]=fallback.split('.')
+  const res=await fetch('http://127.0.0.1:'+port+'/'+task,{
+    headers:{'X-QuotaFlow-Local':nonce},cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(35000)
+  })
+  if(!res.ok)throw Error('请回到 Windows 助手重新打开浏览器连接。')
+  return res.json()
+}
+async function start(){
+  if(native){
+    native.addEventListener('message',e=>void onMessage(e.data))
+    native.postMessage('ready')
+    return
+  }
+  const link=location.hash.slice(1)
+  if(/^[0-9]{4,5}\.[0-9a-f]{32}$/.test(link)){
+    history.replaceState(null,'',location.pathname)
+    fallback=link
+    const hello=async()=>{
+      try{await onMessage(await local('hello'))}
+      catch{text('warning','请保持 Windows 助手运行，允许浏览器连接本机网络。若助手已重启，请从助手重新打开。')}
+    }
+    setInterval(()=>void hello(),10000)
+    await hello()
+    return
+  }
+  text('title','请从 Windows 助手连接')
+  text('hint','如果刚完成登录，请回到同步助手，再点一次「浏览器连接」。')
+}
+void start()

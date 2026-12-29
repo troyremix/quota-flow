@@ -4,12 +4,16 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {ledgerAPI,type Database} from '../worker/api'
-import {emptyLedger} from '../src/core/schema'
+import {liveAPI} from '../worker/live'
+import {acceptReport,emptyFeed,groupViews,reportSchema,type LiveFeed,type QuotaReport} from '../src/core/live'
+import {dataSchema,emptyLedger} from '../src/core/schema'
+import {dashboardStats,projectFeed,withoutReadings} from '../src/core/projection'
 import {preset} from '../src/core/catalog'
 
 function setup(){
   const sql=new DatabaseSync(':memory:')
   sql.exec(readFileSync('drizzle/0000_ledgers.sql','utf8'))
+  sql.exec(readFileSync('drizzle/0001_quota_feeds.sql','utf8'))
   const db={prepare(query:string){
     const stmt=sql.prepare(query)
     return {bind(...args:(number|string)[]){
@@ -107,4 +111,173 @@ test('large personal histories round-trip and unchanged devices can check only t
   const newer=request('alice')
   newer.headers.set('X-QuotaFlow-Revision','2')
   assert.deepEqual(await (await ledgerAPI(newer,db)).json(),{...entry,rev:1})
+})
+
+function syncRequest(owner:string,body?:unknown,src=origin){
+  const req=request(owner,body,src)
+  return new Request(origin+'/api/live',{headers:req.headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined})
+}
+const start=Date.parse('2026-08-01T01:00Z'),device='b'.repeat(32)
+const sample:QuotaReport={
+  codex:{status:'ok',allowed:true,resetCredits:1,windows:[
+    {group:'codex',id:'primary',left:50,next:start+60000,minutes:300,amount:null},
+    {group:'codex',id:'secondary',left:8,next:start+86400000,minutes:10080,amount:null}
+  ]},
+  gemini:{status:'ok',allowed:null,resetCredits:null,windows:[
+    {group:'gemini',id:'m300',left:0,next:start+60000,minutes:300,amount:null},
+    {group:'third-party',id:'m10080',left:96,next:null,minutes:10080,amount:null}
+  ]}
+}
+const pairing={action:'pair',device,previous:null}
+const upload={action:'push',device,report:sample}
+
+test('an authenticated paired helper updates only its own feed, separate from project edits',async()=>{
+  const db=setup()
+  const call=(actor:string,body?:unknown,time=start,site=origin)=>liveAPI(syncRequest(actor,body,site),db,time)
+  assert.equal((await call('',pairing)).status,401)
+  assert.equal((await call('alice',pairing,start,'https://external.example')).status,403)
+  assert.equal((await call('alice',upload)).status,409)
+  await ledgerAPI(request('alice',first),db)
+  assert.equal((await call('alice',pairing)).status,200)
+  assert.equal((await call('alice',upload)).status,200)
+  assert.equal((await call('bob',upload)).status,409)
+  assert.equal((await (await call('bob')).json()).feed,null)
+  const get=await call('alice')
+  assert.equal(get.headers.get('Cache-Control'),'private, no-store')
+  const {feed}=await get.json() as {feed:LiveFeed}
+  assert.equal(feed.codex!.windows[1].left,8)
+  assert.equal(feed.gemini!.windows[1].left,96)
+  assert.equal((await call('alice',upload)).status,429)
+  const poke=await call('alice',{device,action:'refresh'},start+20000)
+  assert.equal((await poke.json()).feed.requestedAt,start+20000)
+  assert.equal((await call('alice',{device,action:'disconnect'})).status,200)
+  assert.equal((await call('alice',upload,start+240000)).status,409)
+  assert.equal((await (await call('alice')).json()).feed,null)
+  assert.deepEqual(await (await ledgerAPI(request('alice'),db)).json(),{...first,rev:1})
+})
+test('only metric fields are accepted and changing computers requires explicit matching consent',async()=>{
+  assert.equal(reportSchema.safeParse(sample).success,true)
+  const db=setup()
+  await liveAPI(syncRequest('alice',pairing),db,start)
+  for(const extra of [{token:'test'},{email:'private'},{status:'ok',windows:[]},{windows:[{...sample.codex.windows[0],left:101}]},{windows:[sample.gemini.windows[0]]}]){
+    const report={...sample,codex:{...sample.codex,...extra}}
+    assert.equal((await liveAPI(syncRequest('alice',{...upload,report}),db,start)).status,400)
+  }
+  const other={...pairing,device:'1'.repeat(32)}
+  assert.equal((await liveAPI(syncRequest('alice',other),db,start)).status,409)
+  assert.equal((await liveAPI(syncRequest('alice',{...other,previous:device}),db,start)).status,200)
+  assert.equal((await liveAPI(syncRequest('alice',upload),db,start)).status,409)
+})
+test('a failed provider preserves its last good values and does not block its peer',()=>{
+  const first=acceptReport(emptyFeed(device,start),sample,start)
+  const next=acceptReport(first,{codex:{status:'timeout',allowed:null,resetCredits:null,windows:[]},gemini:sample.gemini},start+55000)
+  assert.equal(next.codex!.at,start)
+  assert.equal(next.gemini!.at,start+55000)
+  assert.equal(next.codex!.windows[0].left,50)
+  assert.equal(groupViews(next.codex!,start+55000)[0].valid,false)
+  assert.equal(groupViews(next.gemini!,start+55000)[0].id,'third-party')
+  assert.equal(groupViews(first.codex!,start)[0].remaining,8)
+  assert.equal(groupViews(first.codex!,start+60000)[0].valid,false)
+  assert.equal(groupViews(first.gemini!,start+3*60000+1).some(g=>g.valid),false)
+})
+test('only a later provider reading can confirm a reset, never a timer or duplicate upload',()=>{
+  const initial=acceptReport(emptyFeed(device,start),sample,start)
+  const after=structuredClone(sample)
+  after.codex.windows[0].next=start+5*3600000
+  after.codex.windows[0].left=93
+  assert.equal(acceptReport(initial,after,start+10000).events.length,0)
+  const next=acceptReport(initial,after,start+70000)
+  assert.equal(next.events.length,1)
+  assert.equal(next.events[0].at,start+60000)
+  assert.equal(next.codex!.windows[0].resets,1)
+  assert.equal(acceptReport(next,after,start+81000).events.length,1)
+  assert.equal(next.codex!.windows[1].resets,0)
+})
+
+test('the constrained main bucket determines suggestions and the mean, not a different model group',()=>{
+  const feed=acceptReport(emptyFeed(device,start),sample,start)
+  const {data,links}=projectFeed(emptyLedger(),feed,start)
+  const stats=dashboardStats(data,start,links,feed)
+  assert.equal(stats.plans.length,2)
+  assert.equal(stats.manual.length,0)
+  assert.equal(stats.planned.length,4)
+  assert.equal(stats.average,4)
+  assert.equal(stats.availableCount,1)
+  assert.equal(stats.priority.sub.provider,'codex')
+  assert.equal(stats.priority.primary.q.title,'每周')
+  assert.equal(stats.warning.length,3)
+  assert.equal(stats.totalResets,0)
+  assert.deepEqual(withoutReadings(data,links),emptyLedger())
+})
+
+test('failure, expiry, restricted usage and offline cache do not make a false recommendation',()=>{
+  const feed=acceptReport(emptyFeed(device,start),sample,start)
+  for(const [at,online] of [[start+60000,true],[start,false],[start+181000,true]] as const){
+    const {data,links}=projectFeed(emptyLedger(),feed,at,online)
+    const view=dashboardStats(data,at,links,feed)
+    assert.equal(view.average,null)
+    assert.equal(view.priority,undefined)
+    assert.equal(view.availableCount,0)
+    assert.equal(view.plans.length,2)
+  }
+  const blocked=structuredClone(feed)
+  blocked.codex!.allowed=false
+  const {data,links}=projectFeed(emptyLedger(),blocked,start)
+  const view=dashboardStats(data,start,links,blocked)
+  assert.equal(view.priority,undefined)
+  assert.equal(view.average,0)
+  assert.equal(view.availableCount,0)
+})
+
+test('count-only windows remain readable and usable without fabricating a rate',()=>{
+  const feed=acceptReport(emptyFeed(device,start),{codex:{status:'login',allowed:null,resetCredits:null,windows:[]},
+    gemini:{...sample.gemini,windows:[{...sample.gemini.windows[0],left:null,amount:14}]}},start)
+  const {data,links}=projectFeed(emptyLedger(),feed,start)
+  const stats=dashboardStats(data,start,links,feed)
+  assert.equal(stats.availableCount,1)
+  assert.equal(stats.average,null)
+  assert.equal(stats.planned[0].amount,14)
+  assert.equal(stats.planned[0].remaining,null)
+  assert.equal(stats.planned[0].next,start+60000)
+  assert.equal(stats.priority,undefined)
+})
+
+test('tracking a project never overwrites calibrated balances, duplicate providers or a restored backup',()=>{
+  const tracked={...preset('codex',start),name:'Personal',price:20}
+  const base={...emptyLedger(),subs:[tracked,preset('gemini',start),preset('gemini',start)]}
+  const feed=acceptReport(emptyFeed(device,start),sample,start)
+  const {data,links}=projectFeed(base,feed,start)
+  assert.equal(links.get(tracked.id)?.source,tracked)
+  assert.equal(data.subs.length,4)
+  assert.equal(data.subs[0].price,20)
+  assert.equal(data.subs[0].quotas.length,0)
+  const edited=withoutReadings({...data,projects:[{name:'test',id:'1',color:'blue',icon:'box',description:'',progress:20,updatedAt:start}]},links)
+  assert.deepEqual(dataSchema.parse(edited).subs,base.subs)
+  assert.equal(edited.projects[0].progress,20)
+  const restored={...emptyLedger(),subs:[{...tracked,name:'from backup'}]}
+  assert.deepEqual(withoutReadings(restored,links),restored)
+})
+
+test('device polling sees a compact refresh request and old computers cannot revive an erased feed',async()=>{
+  const db=setup()
+  const watch=()=>{
+    const req=syncRequest('owner')
+    return new Request(req.url+'?watch=1',{headers:req.headers})
+  }
+  const call=(body:unknown,at:number)=>liveAPI(syncRequest('owner',body),db,at)
+  const refresh={action:'refresh',device}
+  await call(pairing,start)
+  await call(upload,start+10)
+  await call(refresh,start+10000)
+  assert.equal((await (await liveAPI(watch(),db,start+12000)).json()).requestedAt,0)
+  await call(refresh,start+20000)
+  const value=await (await liveAPI(watch(),db,start+21000)).json()
+  assert.deepEqual(value,{device,serverTime:start+21000,receivedAt:start+10,requestedAt:start+20000})
+  await call({action:'disconnect',device},start+22000)
+  assert.equal((await call(refresh,start+25000)).status,409)
+  assert.equal((await call(upload,start+26000)).status,409)
+  assert.equal((await (await liveAPI(watch(),db,start+28000)).json()).device,null)
+  const noHeader=watch()
+  noHeader.headers.delete('X-QuotaFlow')
+  assert.equal((await liveAPI(noHeader,db,start+30000)).status,403)
 })

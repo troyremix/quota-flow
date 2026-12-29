@@ -9,7 +9,26 @@
   <img src="docs/desktop.png" alt="电脑上的 QuotaFlow 示例空间" width="75%">
 </p>
 
-## 开始使用
+## 自动读取 Codex 与 Google AI
+
+[下载 Windows x64 助手](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip) · [源码](desktop/) · [软件包与校验文件](https://github.com/troyremix/quota-flow/releases/latest)
+
+这项功能需要配套的私密版和一台已登录的 Windows 10 或 11 电脑。公共 GitHub Pages 只处理本机数据。公开下载包不包含私密版地址或登录凭证。
+
+1. 用个人订阅账号登录官方 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/getting-started/)。若尚未登录，请在 Windows 终端分别执行 `codex login`、`agy login`。Codex 选择 ChatGPT 登录。Antigravity 选择个人 Google 账号。API 密钥不能提供个人订阅额度。
+2. 在 Windows 解压完整 ZIP，运行 `QuotaFlowSync.exe`。需要 .NET Framework 4.8 和 Microsoft Edge WebView2。软件包未做商业代码签名，可比对 Release 中的 SHA-256 校验文件，不需要管理员权限。
+3. 从私密版「设置 → 自动同步」复制地址到助手，使用与手机相同的 ChatGPT 账号登录私密版，点「连接这台电脑」。可选择随 Windows 启动。关闭窗口后助手会在系统托盘继续运行。若内嵌登录受限，选「浏览器连接」，允许访问本机网络，登录完成后根据提示再点一次这个按钮。浏览器模式需要保留对应标签页，浏览器休眠可能延迟同步。
+4. 用 iPhone、iPad 或电脑登录同一私密版。首次连接会进入「我的空间」。iPhone 推荐在 Safari 分享菜单里选「添加到主屏幕」。无需复制日志或反复录入用量。
+
+助手使用 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `account/rateLimits/read` 和 [Antigravity](https://antigravity.google/docs/cli/commands/usage) 的 `agy usage --json`，不创建模型对话。Google AI 读数代表 Antigravity 模型组的订阅额度，与 Gemini 网页、AI Studio 或 Google Cloud 计费额度各自独立。桌面端没有可用的命令行工具时，请单独安装或更新 CLI 并重启助手。
+
+- 正常运行时约每分钟读取。手机前台每 15 秒检查私密版，打开或回到前台时会立即检查。较旧的读数可触发一次提前刷新。电脑关机、休眠、掉线或退出助手会中断更新，不能保证秒级实时。
+- 首页显示 Codex 和 Gemini 主组，其他组在详情分开显示。一个组的短期和每周限制同时生效。缺失的比例或时间不会猜测。超过 3 分钟、平台读取失败、已到重置点但尚未确认的读数不会参与建议或平均值。每个窗口只在观察到下一周期时累计重置，长时间掉线可能少计。重置券与重置次数分开显示。
+- 每种服务只有一个启用中的手动订阅时，沿用它的名称、价格和会话关联，保留原始手动记录。连接期间会话不再重复扣费。存在多个同类订阅时，自动读数单独显示。备份只包含手动记录、项目和会话。断开电脑会删除私密版上的自动读数和这些重置统计，原有手动订阅恢复显示。
+- 助手只会发送随机配对编号、状态、额度、窗口长度、重置时间和可选的重置券数量。代码不读取登录凭证或会话文件，也不把 CLI 原始响应、账号名、项目路径或错误日志发给私密版。浏览器备选连接只在用户点击后启用，监听本机回环地址，每次需要临时随机值和匹配的私密站点来源。
+- 停用时，在私密版「设置 → 自动同步」断开电脑。取消随 Windows 启动并从托盘退出后，可删除解压目录和本机配置目录 `%LOCALAPPDATA%\QuotaFlowSync`。清除手机浏览器的站点数据也会清除该设备缓存。
+
+## 使用本机版
 
 1. 在手机 Safari 中打开 [QuotaFlow](https://troyremix.github.io/quota-flow/)，选「分享 → 添加到主屏幕」。安装后从主屏打开并联网加载一次。电脑可从 Chrome 或 Edge 安装，macOS 也支持 Safari 的「添加到程序坞」。
 2. 首次进入是独立的「示例空间」。点右上角的空间名切换至「我的空间」，或直接添加首个订阅。示例里的价格、周期和用量仅供演示。
@@ -43,9 +62,13 @@ npm run test:browser
 
 `npm run verify` 包含单元测试、TypeScript 检查、Vite 构建和 PWA 资源校验。浏览器测试使用生产包和仓库子路径，覆盖移动 WebKit、平板、桌面 Chromium、数据持久化与离线重新打开。
 
+Windows 助手的协议和隐私测试使用 .NET 8 SDK，可运行 `dotnet run --project desktop/Tests -c Release`。Windows 工作流还会编译 .NET Framework 4.8 版并解压运行自检。自行部署时，应将 `desktop/Core/Location.cs` 中的站点指纹改为目标 HTTPS 源地址（不带路径或末尾斜杠）的 SHA-256，再自行构建。
+
 ## 自动发布
 
 默认分支 main 每次推送都会运行 [Verify and deploy QuotaFlow](https://github.com/troyremix/quota-flow/actions/workflows/pages.yml)。通过单元测试、打包校验和浏览器测试后，工作流自动将同一个生产包发布到专用的 gh-pages 分支。拉取请求只验证，不发布。也可以通过 Run workflow 手动触发。
+
+涉及 `desktop/` 的主分支更新会单独在 Windows 上执行测试，发布新的 [Windows 软件包](https://github.com/troyremix/quota-flow/actions/workflows/windows.yml)。已安装的助手不会自动下载或执行新程序。更新助手时请退出托盘中的旧版，再使用最新版。
 
 仓库目前使用 GitHub Pages 的 gh-pages 分支根目录。工作流会确认 Pages 已安排构建，并在发布后比对在线版本与本次提交。若仓库切换为 GitHub Actions 模式，改由官方部署步骤发布。请勿手动修改构建分支。
 

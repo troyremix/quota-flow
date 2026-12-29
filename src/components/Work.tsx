@@ -58,7 +58,7 @@ export function ProjectView({project:p}:{project:Project}){
   const minutes=sessions.reduce((n,s)=>n+s.minutes,0)
   return <Sheet title="项目详情" foot={<div className="btn-row">
     <button className="btn secondary" onClick={()=>open({type:'project',project:p})}>更新进度</button>
-    <button className="btn primary" onClick={()=>stats.active.length?open({type:'session',projectId:p.id}):open({type:'subscription'})}><Plus size={18}/>{stats.active.length?'记录会话':'添加订阅'}</button>
+    <button className="btn primary" onClick={()=>stats.plans.length?open({type:'session',projectId:p.id}):open({type:'subscription'})}><Plus size={18}/>{stats.plans.length?'记录会话':'添加订阅'}</button>
   </div>}>
     <div className={'form-grid tone-'+p.color}>
       <div className="form-between"><div className="sub-name"><ProjectMark item={p} size={46}/><div><h2>{p.name}</h2><small>更新于 {dateStamp(p.updatedAt)}</small></div></div>
@@ -77,9 +77,9 @@ export function ProjectView({project:p}:{project:Project}){
 }
 
 export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>}){
-  const {data,stats,save,space}=useApp()
+  const {data,stats,save,space,links}=useApp()
   const old=preset.session
-  const plans=stats.views.map(v=>v.sub).filter(s=>!s.paused || s.id===old?.subId)
+  const plans=data.subs.filter(s=>!s.paused || s.id===old?.subId)
   const fallback=stats.priority?.sub||plans[0]
   const [id,choose]=useState(old?.subId||plans.find(s=>s.id===preset.subId)?.id||fallback?.id||'')
   const [projectId,assign]=useState(old?.projectId||preset.projectId||'')
@@ -105,7 +105,7 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
       id:old?.id||uid(),subId:id,subName:sub?.name||old!.subName,provider:sub?.provider||old!.provider,
       projectId:projectId||null,projectName:project?.name||(projectId?old?.projectName||'':''),
       title:title.trim(),note:note.trim(),link:link.trim(),minutes:minutes||0,at:at===null?Date.now():eventTime,
-      amounts:sub?amountsFor(sub,amounts,old):old!.amounts,
+      amounts:links.has(id)?old?.subId===id?old.amounts:[]:sub?amountsFor(sub,amounts,old):old!.amounts,
     }
     return save(saveSession(data,session,progress),old?'会话已更新':'会话已记录')
   }
@@ -133,7 +133,7 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
         <label>会话时间<DateBox label="会话时间" value={at??now} change={time} max={now}/></label>
         <label>耗时<NumberBox label="耗时分钟" value={minutes} whole max={10080} unit="分钟" onChange={duration} placeholder="选填"/></label>
       </div>
-      {sub&&<div className="form-grid field-card">
+      {links.has(id)?<p className="hint">额度由电脑自动读取，记录会话和项目进度不会重复扣减额度。</p>:sub&&<div className="form-grid field-card">
         <div><h3>本次消耗 <small>选填</small></h3><p className="hint">填写这次新增的用量。百分比按百分点扣减，留空则只记会话。</p></div>
         {old?.subId===sub.id&&old.amounts.filter(a=>!amounts[a.id]&&!sub.quotas.some(q=>q.id===a.id&&q.unit===a.unit)).map(a=>
           <p key={a.id} className="hint">保留历史用量 · {a.title} {unitText(a.amount,a.unit)}</p>)}

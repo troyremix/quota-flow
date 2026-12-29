@@ -1,18 +1,21 @@
 import {ledgerAPI,type Database} from './api'
+import {desktopResponse} from './desktop'
+import {liveAPI} from './live'
 import {frontend,type Release} from './release'
 
 declare const EMBEDDED:Release
 export default {
   async fetch(request:Request,env:{DB:Database}){
     const url=new URL(request.url)
-    if(url.pathname==='/api/ledger'){
-      try{return await ledgerAPI(request,env.DB)}
+    if(url.pathname==='/api/ledger'||url.pathname==='/api/live'){
+      try{return url.pathname==='/api/live'?await liveAPI(request,env.DB):await ledgerAPI(request,env.DB)}
       catch(e){
         const status=e instanceof SyntaxError?400:503
         return Response.json({error:status===400?'Malformed JSON':'Sync temporarily unavailable'},{status,headers:{'Cache-Control':'private, no-store'}})
       }
     }
     if(!['GET','HEAD'].includes(request.method))return new Response('Not found',{status:404})
+    if(url.pathname==='/desktop'||url.pathname==='/desktop.js')return desktopResponse(url.pathname,request.method==='HEAD')
     // Content-hashed files can be served without contacting the publication
     // service, including when the device has just come back online.
     const known=url.pathname.startsWith('/assets/') && EMBEDDED.assets[url.pathname]

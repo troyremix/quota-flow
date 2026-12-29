@@ -1,0 +1,211 @@
+import {useState} from 'react'
+import {ArrowUpRight,Check,ChevronRight,CircleAlert,Clock3,Copy,Download,Monitor,MonitorCheck,RefreshCw,ShieldCheck,Unplug} from 'lucide-react'
+import {useApp} from '../context'
+import {digit,round} from '../core/schema'
+import {countdown,dateStamp,elapsed,getView,pace,shortDate} from '../core/quota'
+import {groupName,isExpired,isRecent,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
+import {privateSync} from '../core/storage'
+import {asQuota,type LiveLink} from '../core/projection'
+import {Bar,Confirm,Logo,Sheet} from './kit'
+
+const download='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip'
+const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started/'}
+const label=(p:LiveProvider)=>p==='codex'?'Codex CLI':'Antigravity CLI'
+const used=(left:number)=>digit(round(100-left))+'%'
+const amount=(w:LiveWindow)=>w.left!==null?digit(w.left)+'%':w.amount!==null?digit(w.amount)+' 次':'—'
+
+export function RefreshButton({full=false}:{full?:boolean}){
+  const {live}=useApp()
+  return <button className={'btn '+(full?'primary':'secondary update')} disabled={live.pending} onClick={live.refresh}>
+    <RefreshCw size={17} className={live.pending?'rotating':''}/>{live.pending?'刷新中…':'刷新额度'}
+  </button>
+}
+
+function FeedStatus(){
+  const {live:{feed,status,error,note,pending},now}=useApp()
+  if(!feed)return null
+  const stale=feed.receivedAt&&now-feed.receivedAt>LIFETIME
+  const warning=providersLive.some(p=>feed[p]&&feed[p].status!=='ok')
+  const last=feed.receivedAt?elapsed(feed.receivedAt,now):''
+  const message=error||note||(pending?'已请求电脑刷新':status==='checking'?'正在检查连接':!feed.receivedAt?'等待电脑首次读取':
+    stale?'电脑未更新 · '+last:warning?'部分读取失败 · '+last:'Windows 已连接 · '+last+'更新')
+  return <span className={'feed-status'+(stale||warning||error?' notice':'')} role="status">
+    <i/>{message}
+  </span>
+}
+
+export function LiveStrip(){
+  const {live,space,open,select}=useApp()
+  if(!live.feed)return <button className="setup-invite" onClick={()=>open({type:'live'})}>
+    <span className="setup-device"><Monitor size={21}/></span>
+    <span><strong>连接 Windows 自动同步</strong><small>读取 Codex 和 Google AI 的剩余额度与重置时间</small></span>
+    <ChevronRight size={17}/>
+  </button>
+  if(space==='demo')return <button className="setup-invite" onClick={()=>select('personal')}>
+    <MonitorCheck size={22}/><span><strong>查看我的实际额度</strong><small>已连接 Windows，此处为示例数据</small></span><ChevronRight size={17}/>
+  </button>
+  return <button className="feed-strip" onClick={()=>open({type:'live'})} aria-label="自动同步设置">
+    <FeedStatus/><span>同步设置<ChevronRight size={16}/></span>
+  </button>
+}
+
+function stateOf(link:LiveLink,now:number,online:boolean){
+  const s=link.snapshot
+  if(!online)return '上次读数'
+  if(!s)return '等待读取'
+  if(s.status!=='ok')return liveError[s.status]
+  if(!isRecent(s,now))return '读数已过期'
+  if(link.main?.windows.some(w=>isExpired(w,now)))return '等待重置确认'
+  if(link.main?.blocked)return '普通用量暂不可用'
+  if(!link.main?.available)return '主额度已用尽'
+  return '自动同步'
+}
+
+function Lane({w,provider,valid,detail=false}:{w:LiveWindow;provider:LiveProvider;valid:boolean;detail?:boolean}){
+  const {now}=useApp()
+  const expired=isExpired(w,now)
+  const urgent=valid&&w.left!==null&&w.left<=15
+  const color=!valid?'#98a6bd':urgent?'#de7044':provider==='codex'?'#3478ff':'#7b66ec'
+  const reset=w.next===null?'未提供重置时间':expired?'等待新周期读数':shortDate(w.next,now)+' 重置'
+  return <span className={'live-lane'+(valid?'':' previous')}>
+    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {used(w.left)}</small>}</span>
+    <span className="lane-number">{valid?'剩余':'上次剩余'} <strong className={urgent?'red':''}>{amount(w)}</strong></span>
+    {w.left!==null?<Bar value={w.left} color={color} label={windowName(w)+' 剩余'}/>:<small>平台仅提供次数</small>}
+    <span className="lane-reset"><Clock3 size={13}/>{reset}</span>
+    {detail&&w.left!==null&&w.amount!==null&&<small>另有剩余计数 {digit(w.amount)}</small>}
+  </span>
+}
+
+export function LiveCards({links}:{links:LiveLink[]}){
+  const {live,open,now}=useApp()
+  if(!links.length)return null
+  return <section className="live-cards" aria-label="自动同步的订阅">
+    {links.map(link=>{
+      const {sub,main,provider,snapshot,groups}=link
+      const valid=!!main?.valid
+      const display=stateOf(link,now,live.status==='ready')
+      return <button className={'live-card card live-'+provider} key={provider} onClick={()=>open({type:'detail',id:sub.id})}
+        aria-label={sub.name+' 自动额度详情'}>
+        <span className="live-card-head">
+          <Logo provider={provider} size={40}/>
+          <span><strong>{sub.name}</strong><small>{provider==='gemini'?'Antigravity · ':''}{main?groupName(main.id):label(provider)}{groups.length>1?' 等 '+groups.length+' 组':''}</small></span>
+          <span className={'live-tag'+(valid&&main?.available?' ok':'')}>{display}</span><ChevronRight size={17}/>
+        </span>
+        {main?<span className="live-lanes">
+          {main.windows.map(w=><Lane key={slotKey(w)} w={w} valid={valid} provider={provider}/>)}
+        </span>:<span className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
+        {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。暂不计入建议。</span>:null}
+      </button>
+    })}
+  </section>
+}
+
+export function LiveDetail({link}:{link:LiveLink}){
+  const {live,now,open,go,data}=useApp()
+  const {snapshot:s,provider,groups,sub,count,main}=link
+  const sessions=data.sessions.filter(x=>x.subId===sub.id)
+  const status=stateOf(link,now,live.status==='ready')
+  const ordered=main?[main,...groups.filter(g=>g!==main)]:[]
+  const events=live.feed?.events.filter(e=>e.provider===provider).slice(0,8)??[]
+  return <Sheet title={sub.name} subtitle={(provider==='gemini'?'Google AI · Antigravity':'Codex')+' · 自动读取'}
+    foot={<div className="btn-row"><button className="btn secondary" onClick={()=>open({type:'session',subId:sub.id})}>记录会话</button><RefreshButton full/></div>}>
+    <div className="form-grid">
+      <div className="form-between"><div><strong>{status}</strong><div className="hint">{s?.at?'上次成功 '+dateStamp(s.at):'暂无成功读数'}</div></div>
+        <button className="text-btn" onClick={()=>open({type:'live'})}>同步设置<ChevronRight size={15}/></button></div>
+      {live.note&&<p className="hint" role="status">{live.note}</p>}
+      {!main?.valid&&<div className="live-warning"><CircleAlert size={18}/><span>{live.error||(!s?'电脑尚未返回结果。':s.status!=='ok'?'请在 Windows 检查 '+label(provider)+'，可在同步设置查看步骤。':isRecent(s,now)?'原定重置时间已到，等待平台返回新读数。':'请确认电脑处于唤醒状态，且同步助手正在运行。')} 旧读数不参与计算。</span></div>}
+      {ordered.map((g,index)=><section className="field-card live-detail" key={g.id}>
+        <div className="form-between"><h3>{groupName(g.id)}</h3><small>{index===0?'首页显示':'独立额度'}</small></div>
+        {g.windows.map(w=>{
+          const q=asQuota(link,w)
+          const advice=q&&g.available&&pace(getView(q,[]),now)
+          return <div className="detail-lane" key={slotKey(w)}>
+            <Lane w={w} provider={provider} valid={g.valid} detail/>
+            <div className="lane-other"><small>{g.valid&&w.next?countdown(w.next,now)+'后重置':!g.valid?'等待更新':'无倒计时'}</small><small>已重置 {w.resets} 次</small></div>
+            {advice&&<p className="hint pace-note">{advice}</p>}
+          </div>
+        })}
+      </section>)}
+      {!!groups.length&&<div className="form-between"><span>连接以来观测到的重置</span><strong>{count} 次</strong></div>}
+      {s?.resetCredits!=null&&<div className="form-between"><span>{main?.valid?'可用':'上次可用'}重置券</span><strong>{s.resetCredits} 张</strong></div>}
+      {events.length>0&&<div className="change-log">{events.map(e=>{
+        const w=s?.windows.find(w=>slotKey(w)===slotKey(e))
+        return <div key={slotKey(e)+e.at}><span>{groupName(e.group)} · {w?windowName(w):'额度'}{e.before!==null?' · 上次剩余 '+digit(e.before)+'%':''}</span><small>{dateStamp(e.at)}</small></div>
+      })}</div>}
+      <p className="hint">同组额度同时生效。不同模型组分别显示。只统计已观测到的新周期，离线期间可能漏计。{link.source?'原来的手动读数保留在备份中，断开后恢复显示。':''}</p>
+      {sub.price!==null&&<div className="form-between"><span>订阅费用</span><strong>{digit(sub.price)} {sub.currency} / {sub.billing==='month'?'月':'年'}</strong></div>}
+      <button className="text-btn" onClick={()=>go('sessions',{subId:sub.id})}>相关会话 · {sessions.length} 次<ChevronRight size={16}/></button>
+    </div>
+  </Sheet>
+}
+
+export function LiveSetup(){
+  const {live,now,close,space,select,notify,stats,open}=useApp()
+  const {feed}=live
+  const [confirm,ask]=useState('')
+  const [copied,copy]=useState(false)
+  const [copyError,failed]=useState(false)
+  if(!privateSync)return <Sheet title="自动同步"><div className="form-grid">
+    <div className="prose">
+      <h3>在私密版连接 Windows</h3>
+      <p>GitHub Pages 版仅在本机保存数据。请在私密版登录同一账号，打开「设置 → 自动同步」，连接你的 Windows 电脑。</p>
+      <p>连接后可以在 iPhone、iPad 或电脑上查看 Codex 和 Google AI（Antigravity）的订阅额度。</p>
+    </div>
+  </div></Sheet>
+  if(confirm)return <Confirm title="断开这台电脑？" yes="断开并清除" cancel={()=>ask('')}
+    onConfirm={async()=>{await live.disconnect(confirm);close();notify('已断开电脑，自动读数已清除')}}>
+    将清除私密版中的自动读数和对应重置统计。手动订阅、项目和会话都会保留。若要重新同步，需要在电脑上再次确认连接。
+  </Confirm>
+  const onCopy=async()=>{
+    try{await navigator.clipboard.writeText(location.origin);copy(true);failed(false)}
+    catch{failed(true)}
+  }
+  return <Sheet title="自动同步" subtitle="Codex 与 Google AI · Windows" foot={feed?<div className="btn-row">
+    {space==='demo'?<button className="btn secondary" onClick={()=>select('personal')}>我的空间</button>:
+      <button className="btn secondary" onClick={close}>完成</button>}<RefreshButton full/></div>:
+      <button className="btn primary block" onClick={live.check}><RefreshCw size={17}/>检查连接</button>}>
+    <div className="form-grid live-setup">
+      {feed?<><div className="field-card">
+        <div className="form-between"><h3>我的电脑</h3><small>{dateStamp(feed.pairedAt)} 连接</small></div>
+        <FeedStatus/>
+        {providersLive.map(provider=>{
+          const s=feed[provider]
+          return <div key={provider} className="feed-line"><Logo provider={provider} size={36}/>
+            <span><strong>{providerName(provider)}</strong><small>{!s?'等待首次读取':s.status!=='ok'?liveError[s.status]:
+              !isRecent(s,now)||live.status!=='ready'?'上次成功 '+dateStamp(s.at):'已读取 '+s.windows.length+' 项额度 · '+elapsed(s.at,now)}</small></span>
+            {s?.status==='ok'&&isRecent(s,now)&&live.status==='ready'?<Check className="green" size={18}/>:<CircleAlert size={18}/>}
+          </div>
+        })}
+      </div>
+      <p className="hint">电脑清醒且助手运行时约每分钟查询一次。超过 3 分钟或查询失败的读数会标为过期。按「刷新额度」可请求电脑提前查询。</p>
+      </>:<>
+        <div className="feed-intro"><Monitor size={25}/><div><strong>只需在 Windows 连接一次</strong><p>以后用手机打开这个私密版，就能看到电脑自动读取的额度。</p></div></div>
+        {live.status==='offline'&&<p className="live-warning">{live.error}</p>}
+      </>}
+      <details open={!feed||providersLive.some(p=>feed[p]&&feed[p].status!=='ok')} className="connection-guide">
+        <summary>{feed?'排查问题或更换电脑':'首次连接步骤'}</summary>
+        <ol>
+          <li><h3>登录官方客户端</h3><p>在 Windows 上确认两个工具可用。已经用订阅账号登录时可以跳过登录命令。</p>
+            {providersLive.map(p=><div className="command-link" key={p}>
+              <a href={docs[p]} target="_blank" rel="noopener noreferrer">{label(p)} <ArrowUpRight size={14}/></a>
+              <code>{p==='codex'?'codex':'agy'} login</code></div>)}
+            <p>Google AI 使用个人 Google 账号和支持 <code>agy usage --json</code> 的新版 CLI。API 密钥无法读取订阅额度。</p>
+          </li>
+          <li><h3>下载并解压助手</h3>
+            <a className="btn subtle block" href={download} target="_blank" rel="noopener noreferrer"><Download size={17}/>下载 Windows x64 助手</a>
+            <p>将整个 ZIP 解压到固定目录，双击 <code>QuotaFlowSync.exe</code>。无需管理员权限。</p>
+          </li>
+          <li><h3>粘贴私密版地址</h3>
+            <div className="site-copy"><input aria-label="私密版地址" readOnly value={location.origin} onFocus={e=>e.currentTarget.select()}/>
+              <button className="btn subtle sm" onClick={onCopy}>{copied?<Check size={16}/>:<Copy size={16}/>}{copied?'已复制':'复制'}</button></div>
+            {copyError&&<p>请长按或选中上方网址复制。</p>}
+            <p>在助手里用同一 ChatGPT 账号登录私密版，点「连接这台电脑」。如果内嵌登录受限，可用「浏览器连接」并保持该标签页打开。</p>
+          </li>
+        </ol>
+      </details>
+      <div className="privacy-tip"><ShieldCheck size={18}/><p>助手只上传额度、重置时间和同步状态。登录由官方客户端处理。不要粘贴密码、Cookie 或 API 密钥。</p></div>
+      {feed&&stats.manual.some(v=>!v.sub.paused)&&space==='personal'&&<button className="text-btn" onClick={()=>open({type:'editUsage'})}>更新其他手动订阅<ChevronRight size={17}/></button>}
+      {feed&&<button className="text-btn danger" onClick={()=>ask(feed.device)}><Unplug size={17}/>断开电脑</button>}
+    </div>
+  </Sheet>
+}

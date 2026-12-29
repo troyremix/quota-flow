@@ -4,13 +4,18 @@ import {SubscriptionEditor, SubscriptionDetail, UsageEditor} from './Subscriptio
 import {ProjectEditor,ProjectView,SessionEditor,SessionView} from './Work'
 import {HistoryImport} from './HistoryImport'
 import {Auxiliary} from './Settings'
+import {LiveDetail,LiveSetup} from './Live'
 
 export function Modals({modal:m}:{modal:Modal}){
-  const {data}=useApp()
+  const {data,links,stats}=useApp()
   switch(m.type){
     case 'subscription':return <SubscriptionEditor existing={m.sub}/>
-    case 'detail':return <SubscriptionDetail sub={data.subs.find(s=>s.id===m.id)!}/>
-    case 'editUsage':return <UsageEditor subId={m.id} importMode={m.importMode}/>
+    case 'live':return <LiveSetup/>
+    case 'detail':{
+      const link=links.get(m.id),sub=data.subs.find(s=>s.id===m.id)
+      return link?<LiveDetail link={link}/>:sub?<SubscriptionDetail sub={sub}/>:<LiveSetup/>
+    }
+    case 'editUsage':return links.size&&(!stats.manual.some(v=>!v.sub.paused)||links.has(m.id??''))?<LiveSetup/>:<UsageEditor subId={m.id} importMode={m.importMode}/>
     case 'project':return <ProjectEditor existing={m.project}/>
     case 'projectView':return <ProjectView project={data.projects.find(p=>p.id===m.id)!}/>
     case 'session':return <SessionEditor preset={m}/>

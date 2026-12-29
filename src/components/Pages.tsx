@@ -6,6 +6,7 @@ import {displayPercent, digit} from '../core/schema'
 import {shortDate} from '../core/quota'
 import {Bar, Empty, Menu, ProjectMark, SearchField, Select} from './kit'
 import {QuotaTable,SessionList} from './Lists'
+import {LiveCards} from './Live'
 
 function Tabs({items,current,set}:{items:[string,string][];current:string;set:(s:string)=>void}){
   return <div className="tabs">{items.map(([id,label])=><button key={id} aria-pressed={id===current} className={id===current?'active':''} onClick={()=>set(id)}>{label}</button>)}</div>
@@ -15,24 +16,26 @@ export function Subscriptions(){
   const {stats}=useApp()
   const [filter,setFilter]=useState('all')
   const [query,setQuery]=useState('')
-  const items=stats.views.filter(v=>(filter==='all'||(filter==='active'&&!v.sub.paused)||(filter==='paused'&&v.sub.paused))&&
+  const linked=stats.linked.filter(l=>filter!=='paused'&&(l.sub.name+' '+l.sub.plan+' '+l.provider).toLowerCase().includes(query.toLowerCase().trim()))
+  const items=stats.manual.filter(v=>(filter==='all'||(filter==='active'&&!v.sub.paused)||(filter==='paused'&&v.sub.paused))&&
     (v.sub.name+' '+v.sub.plan).toLowerCase().includes(query.toLowerCase().trim()))
   const totals:Record<string,number>={}
-  for(const {sub} of stats.active){
+  for(const sub of stats.plans){
     if(sub.price===null)continue
     totals[sub.currency]=(totals[sub.currency]||0)+sub.price/(sub.billing==='year'?12:1)
   }
   const prices=Object.entries(totals).map(([code,n])=>new Intl.NumberFormat('zh-CN',{style:'currency',currency:code,currencyDisplay:'narrowSymbol'}).format(n)+' '+code).join(' + ')
   return <>
     <div className="statline card">
-      <div><small>使用中</small><strong>{stats.active.length} <i>个订阅</i></strong></div>
+      <div><small>使用中</small><strong>{stats.plans.length} <i>个订阅</i></strong></div>
       <div><small>平均剩余</small><strong>{stats.average===null?'—':displayPercent(stats.average)}</strong></div>
-      <div><small>累计重置</small><strong>{stats.views.reduce((n,v)=>n+v.count,0)} <i>次</i></strong></div>
+      <div><small>累计重置</small><strong>{stats.totalResets} <i>次</i></strong></div>
       <div><small>折合月费 · 已填价格</small><strong className="amount">{prices||'未填写'}</strong></div>
     </div>
     <div className="page-controls"><Tabs items={[[ 'all','全部'],['active','使用中'],['paused','已暂停']]} current={filter} set={setFilter}/>
       <SearchField value={query} onChange={setQuery} placeholder="搜索订阅或套餐"/></div>
-    <QuotaTable items={items} full/>
+    <LiveCards links={linked}/>
+    {(!linked.length||items.length>0)&&<QuotaTable items={items} full/>}
   </>
 }
 
@@ -111,7 +114,7 @@ export function Sessions(){
       <div className="card-title"><h2>{list.length} 次会话 <small>共 {label>=60?Math.floor(label/60)+' 小时 ':''}{label%60} 分钟</small></h2>
         {filtered&&<button className="text-btn" onClick={clear}>清除筛选</button>}</div>
       {list.length?<SessionList sessions={list.slice(0,limit)}/>:<Empty title={filtered?'未找到符合条件的会话':'还没有会话'} icon={MessageSquareText}
-        action={!filtered?()=>open({type:stats.active.length?'session':'subscription'}):undefined} label={stats.active.length?'记录会话':'添加订阅'}/>}
+        action={!filtered?()=>open({type:stats.plans.length?'session':'subscription'}):undefined} label={stats.plans.length?'记录会话':'添加订阅'}/>}
       {list.length>limit&&<button className="load-more" onClick={()=>more(limit+30)}>加载更多</button>}
     </section>
   </>
