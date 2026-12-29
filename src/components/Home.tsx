@@ -4,7 +4,7 @@ import { displayPercent } from '../core/schema'
 import { countdown, HOUR } from '../core/quota'
 import { QuotaTable, ProjectList, SessionList } from './Lists'
 import { ActivityCard } from './Chart'
-import { LiveCards } from './Live'
+import { LiveCards, Welcome } from './Live'
 
 function Summary(){
   const {stats,open,data,go}=useApp()
@@ -39,18 +39,19 @@ function Advice(){
     <span className="advice-head"><Sparkles size={20} fill="currentColor" strokeWidth={1.45}/>使用建议<ChevronRight size={18}/></span>
     <span className="advice-body">
       {v?old?<>先更新 <strong>{v.sub.name}</strong> 的用量。部分额度已超过一天未更新。</>:v.constrained?<><strong>{v.sub.name}</strong> 的{v.constrained.q.title}仅剩 <strong>{displayPercent(v.constrained.remaining)}</strong>。{q.title}重置后仍受此限制。</>:<>
-        优先使用 <strong>{v.sub.name}</strong>，{multi?q.title:''}还剩 <strong>{displayPercent(v.nearest.remaining)}</strong>{soon?'，将在 ': '。'}{soon&&<><strong>{countdown(soon,now)}后</strong>重置。</>}
-        {multi&&<>{v.primary.q.title}还剩 {displayPercent(v.remaining)}。</>}
+        优先使用 <strong>{v.sub.name}</strong>，{multi?q.title+(q.title.endsWith('额度')?'':'额度'):''}还剩 <strong>{displayPercent(v.nearest.remaining)}</strong>{soon?'，将在 ': '。'}{soon&&<><strong>{countdown(soon,now)}后</strong>重置。</>}
+        {multi&&<>{v.primary.q.title}{v.primary.q.title.endsWith('额度')?'':'额度'}还剩 {displayPercent(v.remaining)}。</>}
       </>:unclear?'当前没有可推荐的百分比读数，点此查看同步状态和各项额度。':stats.plans.length?'当前可用额度已用尽，点此查看下一次重置。':space==='personal'?'添加订阅后，这里会提示你哪些额度即将重置。':'还没有追踪中的订阅，点击添加。'}
     </span>
   </button>
 }
 
 export function Home(){
-  const {data,stats,go,open,now}=useApp()
+  const {data,stats,go,open,now,firstRun}=useApp()
+  if(firstRun)return <Welcome/>
   const projects=data.projects.filter(p=>p.progress<100).slice(0,3)
   const active=stats.manual.filter(v=>!v.sub.paused)
-  return <div className="home-grid">
+  return <div className={'home-grid'+(stats.linked.length?' has-live':'')}>
     <Summary/>
     <ActivityCard/>
     <div className="home-left">

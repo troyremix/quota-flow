@@ -7,7 +7,7 @@ import {ledgerAPI,type Database} from '../worker/api'
 import {liveAPI} from '../worker/live'
 import {acceptReport,emptyFeed,groupViews,reportSchema,type LiveFeed,type QuotaReport} from '../src/core/live'
 import {dataSchema,emptyLedger} from '../src/core/schema'
-import {dashboardStats,projectFeed,withoutReadings} from '../src/core/projection'
+import {dashboardStats,projectFeed,withoutReadings,savePlan} from '../src/core/projection'
 import {preset} from '../src/core/catalog'
 
 function setup(){
@@ -280,4 +280,22 @@ test('device polling sees a compact refresh request and old computers cannot rev
   const noHeader=watch()
   noHeader.headers.delete('X-QuotaFlow')
   assert.equal((await liveAPI(noHeader,db,start+30000)).status,403)
+})
+
+test('optional plan and price persist independently from the automatic readings and keep manual windows',async()=>{
+  const db=setup(),feed=acceptReport(emptyFeed(device,start),sample,start)
+  const base={...emptyLedger(),subs:[preset('codex',start)]}
+  const {links}=projectFeed(base,feed,start)
+  const plan={name:'Subscription',plan:'Pro',price:24,currency:'USD' as const,billing:'month' as const}
+  const codex=savePlan(base,links.get(base.subs[0].id)!,plan)
+  const edited=savePlan(codex,links.get('qf_live_gemini')!,{...plan,name:'Google AI'})
+  assert.deepEqual(edited.subs[0].quotas,base.subs[0].quotas)
+  assert.equal(edited.subs[0].price,24)
+  assert.equal(edited.livePlans?.gemini?.price,24)
+  assert.equal(edited.subs.length,1)
+  assert.equal((await ledgerAPI(request('owner',{rev:0,ledger:edited}),db)).status,200)
+  const ledger=(await (await ledgerAPI(request('owner'),db)).json()).ledger
+  assert.deepEqual(ledger,edited)
+  assert.equal(projectFeed(ledger,feed,start).data.subs[1].price,24)
+  assert.equal(JSON.stringify(ledger).includes(device),false)
 })

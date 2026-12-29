@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {Check, ChevronDown, ChevronRight, CircleHelp, ClipboardPaste, FileUp, Pause, Play, Plus, RotateCcw, Trash2} from 'lucide-react'
 import {useApp} from '../context'
 import {catalog,preset} from '../core/catalog'
+import {privateSync} from '../core/storage'
 import {currencies,displayPercent,providers,subSchema,unitText,type Provider,type Quota,type Subscription} from '../core/schema'
 import {actual,countdown,dateStamp,elapsed,getView,makeQuota,pace,lastUpdate,replaceSubscription,resetWindow,scheduleName} from '../core/quota'
 import {draftOf,saveSubscription,setNext} from '../core/edit'
@@ -25,7 +26,7 @@ function validate(s:Subscription){
 export function SubscriptionEditor({existing}:{existing?:Subscription}){
   const {data,myData,space,save,back,now}=useApp()
   const [target,choose]=useState(existing?space:'personal' as typeof space)
-  const [draft,set]=useState(()=>existing?draftOf(data,existing):preset('claude',now))
+  const [draft,set]=useState(()=>existing?draftOf(data,existing):preset(privateSync?'codex':'claude',now))
   const [more,expand]=useState(false)
   const [deleting,confirm]=useState(false)
   const pickProvider=(id:Provider)=>{

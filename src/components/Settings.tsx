@@ -53,7 +53,7 @@ function Backups(){
         {space==='demo'&&<Line icon={RotateCcw} title="重建示例数据" click={()=>ask(true)}/>}
       </div>
       <ErrorLine text={error}/>
-      {links.size>0&&<p className="hint">自动读数与配对状态独立保存。恢复备份不会修改电脑连接。</p>}
+      {links.size>0&&<p className="hint">备份含自填的套餐与价格。自动读数和配对独立保存，恢复备份不会修改电脑连接。</p>}
       <p className="hint">备份是可阅读的 JSON 文件，可能含有私人笔记。请妥善保存，只分享给受信任的设备。</p>
     </div>
   </Sheet>

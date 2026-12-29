@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {feedSchema,liveResponse,type LiveFeed} from './live'
+import {feedSchema,liveResponse,POKE_GAP,type LiveFeed} from './live'
 import {privateSync} from './storage'
 
 const key='quotaflow:windows:v1'
@@ -23,7 +23,7 @@ export function firstConnection(feed:LiveFeed){
   }catch{}
   return true
 }
-type Action='wake'|'check'|'refresh'|'disconnect'
+type Action='wake'|'check'|'probe'|'refresh'|'disconnect'
 async function request(action?:'refresh'|'disconnect',device?:string){
   const response=await fetch(new URL('api/live',document.baseURI),{
     method:action?'POST':'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000),
@@ -61,7 +61,7 @@ export function useLive(){
     try{
       let response=await request(action,expected)
       if(token!==version.current)return
-      if(kind==='wake'&&response.feed&&response.serverTime-Math.max(response.feed.receivedAt,response.feed.requestedAt)>=35000){
+      if(kind==='wake'&&response.feed&&response.serverTime-Math.max(response.feed.receivedAt,response.feed.requestedAt)>=POKE_GAP){
         // A wake-up requests a fresh sample only when the last one is old.
         // Keep the GET result if the secondary request is unavailable.
         try{response=await request('refresh',response.feed.device)}catch{}
@@ -81,7 +81,8 @@ export function useLive(){
         if(next&&next.receivedAt!==before?.receivedAt)setNote('')
         if(action==='refresh'&&next?.receivedAt===before?.receivedAt)setNote('已是刚刚读取的额度')
         if(until.current&&next?.receivedAt===before?.receivedAt&&!action)setNote('还没收到新读数，请检查电脑')
-        if(!next)setNote('')
+        if(!next&&kind==='probe')setNote('暂未发现电脑，请在助手里点「连接这台电脑」。')
+        else if(!next&&kind==='disconnect')setNote('')
         until.current=0;wait(false)
       }else{
         until.current=Date.now()+42000-(serverTime-next!.requestedAt)
@@ -126,7 +127,7 @@ export function useLive(){
   },[note])
   return {feed,offset,status,pending,error,note,
     refresh:()=>void run(feed?'refresh':'check',feed?.device),
-    check:()=>void run('check'),
+    check:()=>void run('probe'),
     disconnect:async (device:string)=>run('disconnect',device)}
 }
 export type LiveState=ReturnType<typeof useLive>

@@ -90,11 +90,15 @@ test('private data replaces the demo, separates model groups and saves sessions 
   await expect(page.locator('.advice')).toContainText('Codex')
   await fit(page)
   await capture(page,info.project.name+'-live')
+  if(info.project.name==='iphone'){
+    const visible=await page.evaluate(()=>document.querySelector('.live-gemini')!.getBoundingClientRect().bottom<=document.querySelector('.bottom-nav')!.getBoundingClientRect().top)
+    expect(visible,'both main quota cards fit above the mobile dock').toBe(true)
+  }
   await button(page,'Google AI 自动额度详情').click()
   await expect(dialog(page)).toContainText('第三方模型')
   await expect(dialog(page)).toContainText('剩余 98%')
   await fit(page)
-  await capture(page,info.project.name+'-detail')
+  await capture(page,info.project.name+'-live-detail')
   await button(page,'关闭').click()
   await button(page,'Codex 自动额度详情').click()
   await expect(dialog(page)).toContainText('2 张')
@@ -110,7 +114,16 @@ test('private data replaces the demo, separates model groups and saves sessions 
   expect(ledger.subs).toEqual([])
   expect(ledger.sessions[0].amounts).toEqual([])
   expect(ledger.sessions[0].subName).toBe('Codex')
+  await button(page,'Codex 自动额度详情').click()
+  await button(page,'套餐与费用').click()
+  await dialog(page).getByLabel('套餐名称').fill('Pro')
+  await dialog(page).getByRole('textbox',{name:'订阅费用'}).fill('240')
+  await dialog(page).getByLabel('计费周期').selectOption('year')
+  await button(page,'保存资料').click()
+  await expect(page.locator('.live-codex')).toContainText('Pro')
+  await expect.poll(()=>serviceApi.sqlite.prepare('SELECT revision FROM ledgers').get()?.revision).toBe(2)
   await button(page,'订阅').click()
+  await expect(page.locator('.statline .amount')).toContainText('20.00 USD')
   await fit(page)
   await page.getByRole('searchbox').fill('Google')
   await expect(page.locator('.live-card')).toHaveCount(1)
@@ -136,10 +149,11 @@ test('opening, asking for a fresh sample and resuming from offline distinguish m
   await s.pair()
   const next=readings()
   await s.push(next)
-  s.state.now+=21000
+  s.state.now+=5000
   await s.attach(page)
   await page.goto('./')
   await expect(page.locator('.hero-number')).toHaveText('55%')
+  s.state.now+=16000
   await button(page,'刷新额度').click()
   await expect.poll(()=>s.state.refreshes).toBe(1)
   await expect(page.locator('.feed-status')).toContainText('已请求电脑刷新')
@@ -171,6 +185,9 @@ test('a new private installation can connect via the real pairing page and deskt
   const s=await service()
   await s.attach(page)
   await page.goto('./')
+  await expect(button(page,'我的空间')).toBeVisible()
+  await expect(page.locator('.hero-number')).toHaveCount(0)
+  await capture(page,info.project.name+'-welcome')
   await page.locator('.setup-invite').click()
   await expect(dialog(page)).toContainText('Antigravity CLI')
   await expect(dialog(page).getByLabel('私密版地址')).toHaveValue(new URL(baseURL!).origin)
@@ -188,7 +205,15 @@ test('a new private installation can connect via the real pairing page and deskt
     await desktop.route('**/desktop.js',route=>route.fulfill({contentType:'text/javascript',body:js.outputFiles[0].text}))
     await desktop.route('**/icons/quota.svg',async route=>route.fulfill({contentType:'image/svg+xml',body:await readFile('public/icons/quota.svg')}))
     await desktop.addInitScript(({device,report})=>{
+      const realNow=Date.now.bind(Date)
+      let advance=0
+      Date.now=()=>realNow()+advance
       const target=new EventTarget()
+      Object.defineProperty(window,'testTick',{value:()=>{
+        advance+=21000
+        report.codex.windows[0].left=31
+        target.dispatchEvent(new MessageEvent('message',{data:{type:'tick',device}}))
+      }})
       const webview=Object.assign(target,{postMessage:(command:string)=>{
         const msg=command==='ready'?{device,type:'tick'}:command==='collect'?{device,type:'result',report}:null
         if(msg)setTimeout(()=>target.dispatchEvent(new MessageEvent('message',{data:msg})),25)
@@ -204,9 +229,15 @@ test('a new private installation can connect via the real pairing page and deskt
     if(info.project.name==='chromium')await capture(desktop,'windows-webview')
     await button(page,'检查连接').click()
     await expect(dialog(page)).toContainText('我的电脑')
-    await dialog(page).getByRole('button',{name:'我的空间'}).click()
+    await dialog(page).getByRole('button',{name:'完成'}).click()
     await expect(page.locator('.live-codex')).toContainText('剩余 82%')
     await expect(page.locator('.live-gemini')).toContainText('剩余 68.5%')
+    s.state.now+=21000
+    await button(page,'刷新额度').click()
+    await expect(page.locator('.feed-status')).toContainText('已请求电脑刷新')
+    await desktop.evaluate(()=>(window as Window & {testTick?:()=>void}).testTick?.())
+    await expect(desktop.locator('#codex-text')).toContainText('剩 31%')
+    await expect(page.locator('.live-codex')).toContainText('剩余 31%',{timeout:10000})
   }finally{await desktop.close()}
 })
 

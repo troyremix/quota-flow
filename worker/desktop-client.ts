@@ -1,4 +1,5 @@
-import {groupName,liveError,providersLive,SYNC_MS,windowName,type LiveFeed,type QuotaReport} from '../src/core/live'
+import {groupName,liveError,providersLive,SYNC_MS,windowName} from '../src/core/liveLabels'
+import type {LiveFeed,QuotaReport} from '../src/core/live'
 
 type BridgeEvent={type:'tick';device:string}|{type:'result';device:string;report:QuotaReport}
 type WebView={postMessage:(payload:string)=>void;addEventListener:(type:string,cb:(event:{data:BridgeEvent})=>void)=>void}

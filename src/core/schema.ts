@@ -55,8 +55,15 @@ const changeSchema=z.object({
   count, interval:z.number().nonnegative().max(8760),
 })
 
+const planInfo=z.object({
+  name:label,plan:z.string().trim().max(64),
+  price:z.number().nonnegative().max(1e8).nullable(),currency:z.enum(currencies),billing:z.enum(['month','year']),
+})
+export type PlanInfo=z.infer<typeof planInfo>
+
 export const dataSchema=z.object({
   version:z.literal(1),
+  livePlans:z.object({codex:planInfo.optional(),gemini:planInfo.optional()}).optional(),
   subs:z.array(subSchema).max(250),
   projects:z.array(projectSchema).max(2000),
   sessions:z.array(sessionSchema).max(30000),

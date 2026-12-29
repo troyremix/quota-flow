@@ -24,7 +24,8 @@ test('two private devices recover from a concurrent change without silently losi
       return route.fulfill({json:{rev:state.rev}})
     })
     await p.goto(baseURL!)
-    await expect(p.getByText('平均剩余额度',{exact:true})).toBeVisible()
+    await expect(button(p,'我的空间')).toBeVisible()
+    await expect(p.getByRole('heading',{name:'额度总览'})).toBeVisible()
   }
   await attach(page)
   await button(page,'添加订阅').click()

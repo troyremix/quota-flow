@@ -27,7 +27,7 @@ export async function readBook(){
   if(!d) await tx.objectStore('books').put(demo,'demo')
   if(!p) await tx.objectStore('books').put(personal,'personal')
   await tx.done
-  return {demo,personal,active:a||'demo'} as Book
+  return {demo,personal,active:a||(privateSync?'personal':'demo')} as Book
 }
 
 export async function selectSpace(active:Space){

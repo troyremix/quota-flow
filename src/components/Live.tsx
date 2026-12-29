@@ -1,18 +1,24 @@
 import {useState} from 'react'
 import {ArrowUpRight,Check,ChevronRight,CircleAlert,Clock3,Copy,Download,Monitor,MonitorCheck,RefreshCw,ShieldCheck,Unplug} from 'lucide-react'
 import {useApp} from '../context'
-import {digit,round} from '../core/schema'
+import {currencies,digit,round,type PlanInfo} from '../core/schema'
 import {countdown,dateStamp,elapsed,getView,pace,shortDate} from '../core/quota'
 import {groupName,isExpired,isRecent,liveError,LIFETIME,providerName,providersLive,slotKey,windowName,type LiveWindow,type LiveProvider} from '../core/live'
 import {privateSync} from '../core/storage'
-import {asQuota,type LiveLink} from '../core/projection'
-import {Bar,Confirm,Logo,Sheet} from './kit'
+import {asQuota,savePlan,type LiveLink} from '../core/projection'
+import {Bar,Confirm,Logo,SaveFooter,Select,Sheet} from './kit'
+import {NumberBox} from './Inputs'
 
 const download='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip'
 const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started/'}
 const label=(p:LiveProvider)=>p==='codex'?'Codex CLI':'Antigravity CLI'
-const used=(left:number)=>digit(round(100-left))+'%'
-const amount=(w:LiveWindow)=>w.left!==null?digit(w.left)+'%':w.amount!==null?digit(w.amount)+' 次':'—'
+function percent(n:number,precise=false){
+  if(precise||n===0||n===100)return digit(n)+'%'
+  if(n<0.1)return '<0.1%'
+  if(n>99.9)return '>99.9%'
+  return digit(Math.round(n*10)/10)+'%'
+}
+const amount=(w:LiveWindow,precise:boolean)=>w.left!==null?percent(w.left,precise):w.amount!==null?digit(w.amount)+' 次':'—'
 
 export function RefreshButton({full=false}:{full?:boolean}){
   const {live}=useApp()
@@ -26,9 +32,10 @@ function FeedStatus(){
   if(!feed)return null
   const stale=feed.receivedAt&&now-feed.receivedAt>LIFETIME
   const warning=providersLive.some(p=>feed[p]&&feed[p].status!=='ok')
+  const failed=providersLive.every(p=>feed[p]&&feed[p].status!=='ok')
   const last=feed.receivedAt?elapsed(feed.receivedAt,now):''
   const message=error||note||(pending?'已请求电脑刷新':status==='checking'?'正在检查连接':!feed.receivedAt?'等待电脑首次读取':
-    stale?'电脑未更新 · '+last:warning?'部分读取失败 · '+last:'Windows 已连接 · '+last+'更新')
+    stale?'电脑未更新 · '+last:failed?'读取失败 · '+last:warning?'部分读取失败 · '+last:'Windows 已连接 · '+last+'更新')
   return <span className={'feed-status'+(stale||warning||error?' notice':'')} role="status">
     <i/>{message}
   </span>
@@ -68,8 +75,8 @@ function Lane({w,provider,valid,detail=false}:{w:LiveWindow;provider:LiveProvide
   const color=!valid?'#98a6bd':urgent?'#de7044':provider==='codex'?'#3478ff':'#7b66ec'
   const reset=w.next===null?'未提供重置时间':expired?'等待新周期读数':shortDate(w.next,now)+' 重置'
   return <span className={'live-lane'+(valid?'':' previous')}>
-    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {used(w.left)}</small>}</span>
-    <span className="lane-number">{valid?'剩余':'上次剩余'} <strong className={urgent?'red':''}>{amount(w)}</strong></span>
+    <span className="lane-label"><b>{windowName(w)}</b>{w.left!==null&&<small>已用 {percent(round(100-w.left),detail)}</small>}</span>
+    <span className="lane-number">{valid?'剩余':'上次剩余'} <strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
     {w.left!==null?<Bar value={w.left} color={color} label={windowName(w)+' 剩余'}/>:<small>平台仅提供次数</small>}
     <span className="lane-reset"><Clock3 size={13}/>{reset}</span>
     {detail&&w.left!==null&&w.amount!==null&&<small>另有剩余计数 {digit(w.amount)}</small>}
@@ -88,7 +95,7 @@ export function LiveCards({links}:{links:LiveLink[]}){
         aria-label={sub.name+' 自动额度详情'}>
         <span className="live-card-head">
           <Logo provider={provider} size={40}/>
-          <span><strong>{sub.name}</strong><small>{provider==='gemini'?'Antigravity · ':''}{main?groupName(main.id):label(provider)}{groups.length>1?' 等 '+groups.length+' 组':''}</small></span>
+          <span><strong>{sub.name}</strong><small>{provider==='gemini'?'Antigravity':sub.plan||'ChatGPT'}{main&&main.id!==provider?' · '+groupName(main.id):groups.length>1?' · '+groups.length+' 组额度':''}</small></span>
           <span className={'live-tag'+(valid&&main?.available?' ok':'')}>{display}</span><ChevronRight size={17}/>
         </span>
         {main?<span className="live-lanes">
@@ -133,7 +140,8 @@ export function LiveDetail({link}:{link:LiveLink}){
         return <div key={slotKey(e)+e.at}><span>{groupName(e.group)} · {w?windowName(w):'额度'}{e.before!==null?' · 上次剩余 '+digit(e.before)+'%':''}</span><small>{dateStamp(e.at)}</small></div>
       })}</div>}
       <p className="hint">同组额度同时生效。不同模型组分别显示。只统计已观测到的新周期，离线期间可能漏计。{link.source?'原来的手动读数保留在备份中，断开后恢复显示。':''}</p>
-      {sub.price!==null&&<div className="form-between"><span>订阅费用</span><strong>{digit(sub.price)} {sub.currency} / {sub.billing==='month'?'月':'年'}</strong></div>}
+      <div className="form-between"><span>{sub.plan||'订阅费用'}{sub.price!==null?' · '+digit(sub.price)+' '+sub.currency+' / '+(sub.billing==='month'?'月':'年'):''}</span>
+        <button className="text-btn" onClick={()=>open({type:'livePlan',id:sub.id})}>套餐与费用<ChevronRight size={16}/></button></div>
       <button className="text-btn" onClick={()=>go('sessions',{subId:sub.id})}>相关会话 · {sessions.length} 次<ChevronRight size={16}/></button>
     </div>
   </Sheet>
@@ -182,6 +190,7 @@ export function LiveSetup(){
         <div className="feed-intro"><Monitor size={25}/><div><strong>只需在 Windows 连接一次</strong><p>以后用手机打开这个私密版，就能看到电脑自动读取的额度。</p></div></div>
         {live.status==='offline'&&<p className="live-warning">{live.error}</p>}
       </>}
+      {!feed&&live.note&&<p role="status" className="hint">{live.note}</p>}
       <details open={!feed||providersLive.some(p=>feed[p]&&feed[p].status!=='ok')} className="connection-guide">
         <summary>{feed?'排查问题或更换电脑':'首次连接步骤'}</summary>
         <ol>
@@ -206,6 +215,68 @@ export function LiveSetup(){
       <div className="privacy-tip"><ShieldCheck size={18}/><p>助手只上传额度、重置时间和同步状态。登录由官方客户端处理。不要粘贴密码、Cookie 或 API 密钥。</p></div>
       {feed&&stats.manual.some(v=>!v.sub.paused)&&space==='personal'&&<button className="text-btn" onClick={()=>open({type:'editUsage'})}>更新其他手动订阅<ChevronRight size={17}/></button>}
       {feed&&<button className="text-btn danger" onClick={()=>ask(feed.device)}><Unplug size={17}/>断开电脑</button>}
+    </div>
+  </Sheet>
+}
+
+export function Welcome(){
+  const {live,open,select}=useApp()
+  const connect=()=>open({type:'live'})
+  return <div className="first-run">
+    <section className="welcome-hero">
+      <h2>随时查看 AI 额度</h2>
+      <p>在 Windows 连接一次，<br/>以后打开手机就能查看。</p>
+      <button className="btn primary setup-invite" onClick={connect}><Monitor size={18}/>连接 Windows</button>
+    </section>
+    <section className="card welcome-services">
+      <div className="card-title"><h2>可自动同步</h2><span className="counter">2</span></div>
+      {providersLive.map(p=><button key={p} onClick={connect} className="feed-line">
+        <Logo provider={p} size={42}/><span><strong>{providerName(p)}</strong>
+          <small>{p==='codex'?'ChatGPT 订阅 · Codex CLI':'Antigravity · Gemini 等模型组'}</small></span>
+        <ChevronRight size={17}/></button>)}
+      <p className="hint">自动读取剩余额度、已用比例和重置时间。连接前不会显示示例读数。</p>
+    </section>
+    <section className="welcome-how card">
+      <h2>首次使用</h2>
+      <ol>
+        <li>在 Windows 上登录 Codex 和 Antigravity 的官方客户端。</li>
+        <li>点击「连接 Windows」，下载并打开同步助手，用同一账号登录私密版。</li>
+        <li>确认连接这台电脑，手机会自动显示读数。</li>
+      </ol>
+      <button className="text-btn" onClick={()=>open({type:'install'})}>将 QuotaFlow 添加到主屏幕<ChevronRight size={16}/></button>
+    </section>
+    <div className="welcome-extra">
+      {live.status==='offline'&&<p className="live-warning">{live.error}</p>}
+      {live.note&&<p role="status" className="hint">{live.note}</p>}
+      <button className="text-btn" onClick={live.check}><RefreshCw size={15}/>检查已有连接</button>
+      <button className="text-btn" onClick={()=>select('demo')}>浏览示例空间<ChevronRight size={15}/></button>
+    </div>
+  </div>
+}
+
+export function LivePlan({link}:{link:LiveLink}){
+  const {base,save}=useApp()
+  const [form,set]=useState<PlanInfo>(()=>{
+    const {name,plan,price,currency,billing}=link.sub
+    return {name,plan,price,currency,billing}
+  })
+  const submit=async()=>{
+    if(!form.name.trim())throw Error('请填写订阅名称')
+    await save(savePlan(base,link,form),'套餐资料已保存')
+  }
+  return <Sheet title="套餐与费用" back subtitle={providerName(link.provider)+' · 额度仍由电脑自动读取'}
+    foot={<SaveFooter onSave={submit} label="保存资料"/>}>
+    <div className="form-grid">
+      <label>订阅名称<input maxLength={64} value={form.name} onChange={e=>set({...form,name:e.target.value})}/></label>
+      <label>套餐名称<input maxLength={64} value={form.plan} placeholder="选填" onChange={e=>set({...form,plan:e.target.value})}/></label>
+      <div className="form-grid"><h3>订阅费用 <small>选填</small></h3>
+        <div className="trio">
+          <NumberBox label="订阅费用" value={form.price} max={1e8} onChange={price=>set({...form,price})} placeholder="金额"/>
+          <Select aria-label="币种" value={form.currency} onChange={e=>set({...form,currency:e.target.value as PlanInfo['currency']})}>{currencies.map(c=><option key={c}>{c}</option>)}</Select>
+          <Select aria-label="计费周期" value={form.billing} onChange={e=>set({...form,billing:e.target.value as PlanInfo['billing']})}><option value="month">每月</option><option value="year">每年</option></Select>
+        </div>
+      </div>
+      <p className="hint">用于统计订阅费用，不会读取账单或修改平台上的套餐。</p>
     </div>
   </Sheet>
 }

@@ -4,6 +4,7 @@ import {AppContext, type Controller, type Modal, type Page, type Route, useApp} 
 import {dayName, reconcile} from './core/quota'
 import {dashboardStats,projectFeed,withoutReadings} from './core/projection'
 import {firstConnection,useLive} from './core/useLive'
+import {LIFETIME} from './core/live'
 import {LiveStrip,RefreshButton} from './components/Live'
 import {dataSchema} from './core/schema'
 import {privateSync, SizeLimitError, readBook, selectSpace, storeDoc, syncDoc, type Book, type Space} from './core/storage'
@@ -59,7 +60,7 @@ function Navigation(){
 }
 
 function Header(){
-  const {route,now,open,stats,status,space,links}=useApp()
+  const {route,now,open,stats,status,space,links,firstRun}=useApp()
   const page=route.page
   const add=()=>{
     if(page==='projects') open({type:'project'})
@@ -79,10 +80,10 @@ function Header(){
         {(page==='home'||page==='subscriptions')&&(links.size?<RefreshButton/>:stats.active.length>0&&<button className="btn secondary update" onClick={()=>open({type:'editUsage'})}>
           <RefreshCw size={17}/>更新额度
         </button>)}
-        <button className={'btn primary'+(page==='home'?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
+        <button className={'btn primary'+(page==='home'&&!firstRun?' home-add':'')} onClick={add}><Plus size={19}/>{action}</button>
       </div>
     </div>
-    {privateSync&&(page==='home'||page==='subscriptions')&&<LiveStrip/>}
+    {privateSync&&((page==='home'&&!firstRun)||page==='subscriptions')&&<LiveStrip/>}
   </>
 }
 
@@ -108,6 +109,7 @@ function Dashboard({initial}:{initial:Book}){
   const myData=useMemo(()=>space==='personal'?base:reconcile(book.personal.ledger,now),[space,base,book.personal.ledger,now])
   const feed=space==='personal'?live.feed:null
   const {data,links}=useMemo(()=>projectFeed(base,feed,now,live.status==='ready'),[base,feed,now,live.status])
+  const firstRun=privateSync&&space==='personal'&&!data.subs.length&&!data.sessions.length&&!data.projects.length
   const stats=useMemo(()=>dashboardStats(data,now,links,feed),[data,now,links,feed])
   useEffect(()=>{
     if(live.status==='ready'&&feed?.receivedAt)setNow(Date.now())
@@ -238,13 +240,13 @@ function Dashboard({initial}:{initial:Book}){
   // Recompute at the first effective boundary, even when a form is open.
   useEffect(()=>{
     const reset=stats.planned.reduce((closest,w)=>Math.min(closest,w.next??Infinity),Infinity)
-    const next=stats.linked.reduce((at,l)=>l.snapshot&&l.snapshot.at+180000>now?Math.min(at,l.snapshot.at+180000):at,reset)
+    const next=stats.linked.reduce((at,l)=>l.snapshot&&l.snapshot.at+LIFETIME>now?Math.min(at,l.snapshot.at+LIFETIME):at,reset)
     const delay=Math.min(15000,Math.max(16,next-now+1))
     const id=window.setTimeout(()=>{if(!document.hidden)setNow(Date.now())},delay)
     return ()=>clearTimeout(id)
   },[stats,now])
   const modal=dialogs[dialogs.length-1]||null
-  return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,select,notify,sync,status,lastSync:book.personal.lastSync}}>
+  return <AppContext.Provider value={{route,go,open,back,close,modal,data,base,myData,now,space,stats,save,live,links,firstRun,select,notify,sync,status,lastSync:book.personal.lastSync}}>
     <Navigation/>
     <main className="frame"><Header/>
       {route.page==='home'?<Home/>:route.page==='subscriptions'?<Subscriptions/>:route.page==='projects'?<Projects/>:<Sessions key={JSON.stringify(route)}/>}

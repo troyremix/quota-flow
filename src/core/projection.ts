@@ -1,5 +1,5 @@
 import {analyze,startOfDay} from './quota'
-import {localZone,round,type Ledger,type Quota,type Subscription} from './schema'
+import {localZone,round,type Ledger,type PlanInfo,type Quota,type Subscription} from './schema'
 import {groupName,groupViews,providersLive,providerName,slotKey,windowName,type LiveFeed,type LiveProvider,type LiveWindow,type Snapshot} from './live'
 
 type Group=ReturnType<typeof groupViews>[number]
@@ -27,6 +27,7 @@ export function projectFeed(base:Ledger,feed:LiveFeed|null,now:number,online=tru
     const sub:Subscription=source?{...source,quotas:[]}:{
       id,provider,name:providerName(provider),plan:provider==='codex'?'ChatGPT':'Antigravity',
       price:null,currency:'USD',billing:'month',paused:false,createdAt:feed.pairedAt,quotas:[],
+      ...base.livePlans?.[provider],
     }
     const groups=snapshot?groupViews(snapshot,now).map(g=>online?g:{...g,available:false,valid:false}):[]
     // Always display the named product first. An unused third-party bucket
@@ -49,6 +50,11 @@ export function withoutReadings(edited:Ledger,links:Links):Ledger{
     if(!l||s!==l.sub)return [s]
     return l.source?[l.source]:[]
   })}
+}
+
+export function savePlan(base:Ledger,link:LiveLink,plan:PlanInfo):Ledger{
+  if(link.source)return {...base,subs:base.subs.map(s=>s.id===link.sub.id?{...s,...plan}:s)}
+  return {...base,livePlans:{...base.livePlans,[link.provider]:plan}}
 }
 
 export function asQuota(link:LiveLink,w:LiveWindow):Quota|null{

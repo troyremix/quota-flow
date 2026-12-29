@@ -9,6 +9,7 @@ export type Route={page:Page;projectId?:string;subId?:string}
 export type Modal=
   | {type:'subscription';sub?:Subscription}
   | {type:'detail';id:string}
+  | {type:'livePlan';id:string}
   | {type:'editUsage';id?:string;importMode?:boolean}
   | {type:'project';project?:Project}
   | {type:'projectView';id:string}
@@ -17,7 +18,7 @@ export type Modal=
   | {type:'live'|'settings'|'workspaces'|'notifications'|'average'|'new'|'install'|'sync'|'backup'|'usageHelp'|'stats'|'historyImport'}
 export type Controller={
   data:Ledger; base:Ledger; myData:Ledger; space:Space;now:number;stats:ReturnType<typeof dashboardStats>
-  live:LiveState;links:Links
+  live:LiveState;links:Links;firstRun:boolean
   route:Route;go:(page:Page,filter?:Omit<Route,'page'>)=>void
   modal:Modal|null; open:(modal:Modal)=>void;back:()=>void;close:()=>void
   save:(data:Ledger,message:string,space?:Space,keepOpen?:boolean)=>Promise<void>
