@@ -1,5 +1,7 @@
 import {expect,test,type Page} from '@playwright/test'
-import {mkdir} from 'node:fs/promises'
+import {mkdir,readFile} from 'node:fs/promises'
+import {emptyLedger} from '../src/core/schema'
+import {preset} from '../src/core/catalog'
 
 const byName=(p:Page,name:string)=>p.getByRole('button',{name,exact:true})
 const dialog=(p:Page)=>p.getByRole('dialog')
@@ -140,4 +142,60 @@ test('preview, select and deduplicate history, without reading message content i
   await dialog(page).getByRole('button',{name:'关闭'}).click()
   await byName(page,'总览').click()
   await expect(page.locator('.hero-number')).toHaveText('60%')
+})
+
+test('changing a numeric ceiling preserves the measured usage and updating help preserves the draft',async({page},info)=>{
+  await open(page)
+  await page.locator('.sub-body').filter({hasText:'GitHub Copilot'}).click()
+  await expect(dialog(page).getByText(/按剩余时间均分/)).toBeVisible()
+  await page.screenshot({path:'artifacts/'+info.project.name+'-detail.png',animations:'disabled',scale:'css'})
+  await byName(page,'编辑').click()
+  const cap=dialog(page).getByRole('textbox',{name:'总额度'})
+  await cap.clear()
+  await cap.pressSequentially('600')
+  await expect(cap).toHaveValue('600')
+  await expect(dialog(page).getByRole('textbox',{name:/已用/})).toHaveValue('165')
+  await byName(page,'保存修改').click()
+  await expect(page.locator('.sub-body').filter({hasText:'GitHub Copilot'})).toContainText('28%')
+  await byName(page,'更新额度').click()
+  const value=dialog(page).getByRole('textbox',{name:/5 小时额度已用/})
+  await value.fill('82')
+  await byName(page,'数据来源').click()
+  await expect(dialog(page).getByText(/打开 Claude Code 官方页面/)).toBeVisible()
+  await expect(value).toHaveValue('82')
+  await fit(page)
+})
+
+test('restores a validated backup only after confirmation and exports valid calendar events',async({page},info)=>{
+  await open(page)
+  if(info.project.name==='chromium'){
+    await page.getByRole('button',{name:/今日重置/}).click()
+    const download=page.waitForEvent('download')
+    await byName(page,'导出全部日历提醒').click()
+    const contents=await readFile(await (await download).path(),'utf8')
+    expect(contents.match(/BEGIN:VEVENT/g)?.length).toBe(8)
+    expect(contents).toContain('BEGIN:VALARM')
+    await byName(page,'关闭').click()
+  }
+  await byName(page,'设置').click()
+  await dialog(page).getByRole('button',{name:/备份与迁移/}).click()
+  if(info.project.name==='chromium'){
+    const download=page.waitForEvent('download')
+    await dialog(page).getByRole('button',{name:/导出 JSON 备份/}).click()
+    const value=JSON.parse(await readFile(await (await download).path(),'utf8'))
+    expect(value.subs.length).toBe(6)
+    expect(value.sessions.length).toBeGreaterThan(5)
+  }
+  const file=dialog(page).getByLabel('从文件恢复')
+  await file.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')})
+  await expect(dialog(page).getByRole('alert')).toContainText('备份文件格式不正确')
+  const sub={...preset('gemini',Date.now()),name:'迁移后的示例'}
+  await file.setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...emptyLedger(),subs:[sub]}))})
+  await expect(dialog(page).getByText(/1 个订阅、0 个项目/)).toBeVisible()
+  await expect(page.locator('.sub-body')).toHaveCount(6)
+  await byName(page,'确认恢复').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.sub-body')).toHaveCount(1)
+  await expect(page.locator('.sub-body')).toContainText('迁移后的示例')
 })

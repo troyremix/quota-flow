@@ -3,6 +3,7 @@ import {Archive, Bell, CalendarPlus, Check, ChevronRight, CircleHelp, ClipboardP
 import {useApp,type Modal} from '../context'
 import {HOUR,countdown,dateStamp,shortDate,startOfDay} from '../core/quota'
 import {backupFile,download,privateSync,readBackup} from '../core/storage'
+import {resetCalendar,type ResetEvent} from '../core/calendar'
 import {sampleData} from '../core/demo'
 import {displayPercent,type Ledger} from '../core/schema'
 import {Confirm,Empty,ErrorLine,Logo,Sheet} from './kit'
@@ -79,12 +80,8 @@ function Sync(){
   </Sheet>
 }
 
-function calendarFile(name:string,at:number,id:string){
-  const time=(t:number)=>new Date(t).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
-  const clean=name.replace(/[^\p{L}\p{N} .·_-]/gu,' ')
-  const content=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//QuotaFlow//Reset//ZH','BEGIN:VEVENT',
-    'UID:'+id+'-'+at+'@quotaflow','DTSTAMP:'+time(Date.now()),'DTSTART:'+time(at),'DTEND:'+time(at+5*60000),
-    'SUMMARY:'+clean+' 重置','BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:额度即将重置','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')
+function calendarFile(events:ResetEvent[]){
+  const content=resetCalendar(events,Date.now())
   download(new File([content],'QuotaFlow-reset.ics',{type:'text/calendar'}))
 }
 
@@ -104,10 +101,13 @@ function Resets({alerts}:{alerts:boolean}){
             <span><strong>{v.sub.name} · {w.q.title}</strong><small>剩余 {displayPercent(w.remaining)}{w.q.next!==null?' · '+shortDate(w.q.next,now)+' 重置':''}</small></span>
             <b className={w.remaining<=15?'red':''}>{w.q.next?countdown(w.q.next,now,true):'手动'}</b>
           </button>
-          {!alerts&&w.q.next&&<button className="icon-btn" title="添加到日历" aria-label={'导出 '+v.sub.name+' 重置日历'} onClick={()=>calendarFile(v.sub.name+' '+w.q.title,w.q.next!,w.q.id)}><CalendarPlus size={19}/></button>}
+          {!alerts&&w.q.next&&<button className="icon-btn" title="添加到日历" aria-label={'导出 '+v.sub.name+' 重置日历'} onClick={()=>calendarFile([{name:v.sub.name+' '+w.q.title,at:w.q.next!,id:w.q.id}])}><CalendarPlus size={19}/></button>}
         </div>)}
       </div>:<Empty compact title={alerts?'暂无需要注意的额度':'没有安排重置时间'} icon={alerts?Bell:Clock3}/>}
-      {!alerts&&windows.length>0&&<p className="hint">点日历图标导出下一次重置事件，导入系统日历后可在 30 分钟前收到提醒。</p>}
+      {!alerts&&windows.length>1&&<button className="btn secondary" onClick={()=>calendarFile(windows.map(({v,w})=>({
+        name:v.sub.name+' '+w.q.title,at:w.q.next!,id:w.q.id
+      })))}><CalendarPlus size={17}/>导出全部日历提醒</button>}
+      {!alerts&&windows.length>0&&<p className="hint">每项导出下一次重置。导入系统日历后提前 30 分钟提醒，时间不足时改为提前 5 分钟、1 分钟或到点提醒。</p>}
       {alerts&&<button className="btn secondary" onClick={()=>open({type:'stats'})}>查看全部重置时间</button>}
       {!alerts&&!!today.length&&<div><h3>今天已重置 · {stats.today} 次</h3>
         <div className="change-log">{today.map(c=><div key={c.id}><span>{data.subs.find(s=>s.id===c.subId)?.name} · {c.quotaName}</span>

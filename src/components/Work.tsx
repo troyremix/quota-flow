@@ -3,7 +3,7 @@ import {Check,ChevronRight,Clock3,FolderKanban, Link2, MessageSquareText, Plus, 
 import {useApp, type Modal} from '../context'
 import {colors,digit,projectIcons,uid,round,safeUrl,unitText,type Project,type Session,type Subscription} from '../core/schema'
 import {actual,dateInput,dateStamp,sessionCounts} from '../core/quota'
-import {saveProject,saveSession} from '../core/edit'
+import {amountsFor,saveProject,saveSession} from '../core/edit'
 import {Bar,Confirm,Edit,Logo,projectMarks,ProjectMark,SaveFooter,Select,Sheet} from './kit'
 import {DateBox,NumberBox} from './Inputs'
 import {SessionList} from './Lists'
@@ -86,7 +86,7 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
   const [title,name]=useState(old?.title||'')
   const [at,time]=useState<number|null>(old?.at||null)
   const [minutes,duration]=useState<number|null>(old?.minutes||null)
-  const [amounts,set]=useState<Record<string,number>>(()=>Object.fromEntries(old?.amounts.map(a=>[a.id,a.amount])||[]))
+  const [amounts,set]=useState<Record<string,number>>(()=>Object.fromEntries(old?.amounts.filter(a=>plans.find(s=>s.id===old.subId)?.quotas.some(q=>q.id===a.id&&q.unit===a.unit)).map(a=>[a.id,a.amount])||[]))
   const [note,write]=useState(old?.note||'')
   const [link,attach]=useState(old?.link||'')
   const [progress,advance]=useState<number>()
@@ -105,7 +105,7 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
       id:old?.id||uid(),subId:id,subName:sub?.name||old!.subName,provider:sub?.provider||old!.provider,
       projectId:projectId||null,projectName:project?.name||(projectId?old?.projectName||'':''),
       title:title.trim(),note:note.trim(),link:link.trim(),minutes:minutes||0,at:at===null?Date.now():eventTime,
-      amounts:sub?sub.quotas.filter(q=>amounts[q.id]>0).map(q=>({id:q.id,title:q.title,amount:amounts[q.id],unit:q.unit})):old!.amounts,
+      amounts:sub?amountsFor(sub,amounts,old):old!.amounts,
     }
     return save(saveSession(data,session,progress),old?'会话已更新':'会话已记录')
   }
@@ -135,6 +135,8 @@ export function SessionEditor({preset}:{preset:Extract<Modal,{type:'session'}>})
       </div>
       {sub&&<div className="form-grid field-card">
         <div><h3>本次消耗 <small>选填</small></h3><p className="hint">填写这次新增的用量。百分比按百分点扣减，留空则只记会话。</p></div>
+        {old?.subId===sub.id&&old.amounts.filter(a=>!amounts[a.id]&&!sub.quotas.some(q=>q.id===a.id&&q.unit===a.unit)).map(a=>
+          <p key={a.id} className="hint">保留历史用量 · {a.title} {unitText(a.amount,a.unit)}</p>)}
         {sub.quotas.map(q=>{
           const counted=sessionCounts({at:eventTime} as Session,q)
           const left=round(q.cap-actual(q,other))

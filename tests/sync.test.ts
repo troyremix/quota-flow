@@ -87,6 +87,7 @@ test('private frontend follows releases without forwarding credentials and survi
   assert.equal(requests.length,5)
   for(const {url,opts} of requests){
     assert.match(url,/^https:\/\/(troyremix\.github\.io|raw\.githubusercontent\.com)\//)
+    assert.match(new URL(url).search,/^\?window=\d+$/)
     assert.equal(opts?.credentials,'omit')
     assert.equal(opts?.redirect,'error')
     assert.equal(opts?.headers,undefined)

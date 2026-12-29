@@ -3,7 +3,7 @@ import test from 'node:test'
 import { DateTime } from 'luxon'
 import { activity, actual, analyze, HOUR, makeQuota, pace, getView, overview, reconcile, resetsSince, resetWindow, rollover } from '../src/core/quota'
 import { dataSchema, emptyLedger, type Session, uid } from '../src/core/schema'
-import { draftOf, saveSession, saveSubscription } from '../src/core/edit'
+import { amountsFor, draftOf, saveSession, saveSubscription } from '../src/core/edit'
 import { sampleData } from '../src/core/demo'
 import { preset } from '../src/core/catalog'
 import { applyReadings, parseReadings } from '../src/core/importer'
@@ -134,4 +134,51 @@ test('an editor left open over a reset cannot overwrite the new allowance',()=>{
   const updated=reconcile(data,q.next)
   assert.throws(()=>saveSubscription(updated,stale,q.next+100),/编辑期间重置/)
   assert.equal(actual(updated.subs[0].quotas[0],updated.sessions),0)
+})
+
+test('CLI context and cache percentages cannot masquerade as subscription usage',()=>{
+  const status='Context window: 76% left (10K used)\nCached tokens: 94% used\n5h limit: 46% left\nWeekly limit: 83% left'
+  const rows=parseReadings(status,now)
+  assert.deepEqual(rows.map(x=>[x.minutes,x.used]),[[300,54],[10080,17]])
+  assert.deepEqual(parseReadings('上下文窗口 已使用 73%\n本地缓存剩余 24%',now),[])
+  assert.equal(parseReadings('Weekly limit: 42% used (resets 23:10)',now)[0].next,null)
+  assert.equal(parseReadings('{"rate_limit":{"primary_window":{"used_percent":22,"limit_window_seconds":18000}}}',now)[0].minutes,300)
+  assert.equal(parseReadings('{"five_hour":{"utilization":9.5}}',now)[0].used,9.5)
+})
+test('a timestamped reading absorbs prior usage and preserves removable session deltas since capture',()=>{
+  const d=saveSession(data,session)
+  const draft=draftOf(d,s)
+  const reading={name:q.title,used:30,at:now+5,minutes:300,next:q.next}
+  const r=applyReadings(draft.quotas,[reading],now+150,d)
+  assert.equal(r.added,true)
+  assert.equal(r.quotas[0].used,40)
+  const result=saveSubscription(d,{...draft,quotas:r.quotas},now+150,'import',r.ids,r.snapshots)
+  const window=result.subs[0].quotas[0]
+  assert.equal(window.measuredAt,reading.at)
+  assert.equal(actual(window,d.sessions),40)
+  assert.equal(actual(window,[]),30)
+  assert.throws(()=>applyReadings(draft.quotas,[{...reading,at:now-100}],now+150,d),/过期/)
+  assert.throws(()=>applyReadings(draft.quotas,[{...reading,used:99}],now+150,d),/超出/)
+})
+test('a valid weekly reading survives an expired short limit',()=>{
+  const plan=preset('codex',now)
+  const short={name:'5h',used:50,at:now-60000,minutes:300,next:now-1}
+  const week={name:'week',used:12,at:now-60000,minutes:10080,next:now+HOUR}
+  const r=applyReadings(plan.quotas,[short,week],now,{...emptyLedger(),subs:[plan]})
+  assert.equal(r.skipped,1)
+  assert.equal(r.quotas[0].used,0)
+  assert.equal(r.quotas[1].used,12)
+  assert.deepEqual(r.ids,[plan.quotas[1].id])
+})
+
+test('past session amounts keep their original units when a subscription changes',()=>{
+  const next={...q,unit:'积分',cap:200,used:0}
+  const plan={...s,quotas:[next]}
+  const after={...session,amounts:amountsFor(plan,{},session)}
+  assert.deepEqual(after.amounts,session.amounts)
+  assert.equal(actual(next,[after]),0)
+  assert.equal(amountsFor(plan,{[q.id]:5},session)[0].unit,'积分')
+  assert.equal(amountsFor(plan,{[q.id]:5},session).length,1)
+  assert.deepEqual(amountsFor(s,{[q.id]:0},session),[])
+  assert.deepEqual(amountsFor({...plan,quotas:[makeQuota('week',now)]},{},session),session.amounts)
 })

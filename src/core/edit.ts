@@ -8,7 +8,7 @@ export function draftOf(data:Ledger,sub:Subscription):Subscription{
   return {...sub,quotas:sub.quotas.map(q=>({...q,used:actual(q,data.sessions)}))}
 }
 
-export function saveSubscription(data:Ledger, draft:Subscription, at:number, source:'import'|'snapshot'='snapshot', confirmIds:string[]=[]):Ledger{
+export function saveSubscription(data:Ledger, draft:Subscription, at:number, source:'import'|'snapshot'='snapshot', confirmIds:string[]=[],snapshots:Record<string,{at:number;used:number}>={}):Ledger{
   const existing=data.subs.find(s=>s.id===draft.id)
   const changes:Change[]=[]
   const quotas=draft.quotas.map(q=>{
@@ -24,7 +24,9 @@ export function saveSubscription(data:Ledger, draft:Subscription, at:number, sou
       result.day=DateTime.fromMillis(q.next||at).day
     }
     if(update){
-      result.measuredAt=at
+      const reading=source==='import'?snapshots[q.id]:undefined
+      result.measuredAt=reading?.at??at
+      if(reading) result.used=reading.used
     } else if(old){
       result.used=old.used
       result.measuredAt=old.measuredAt
@@ -34,13 +36,23 @@ export function saveSubscription(data:Ledger, draft:Subscription, at:number, sou
   return replaceSubscription(data,{...draft,quotas},changes)
 }
 
+// Keep historical units and deleted windows when editing only the title or
+// notes of a past conversation. A new explicit amount replaces the old one.
+export function amountsFor(sub:Subscription,values:Record<string,number>,old?:Session){
+  const previous=old?.subId===sub.id?old.amounts:[]
+  const amounts=sub.quotas.filter(q=>values[q.id]>0).map(q=>({
+    id:q.id,title:q.title,amount:values[q.id],unit:q.unit
+  }))
+  return [...amounts,...previous.filter(a=>!values[a.id]&&!sub.quotas.some(q=>q.id===a.id&&q.unit===a.unit))]
+}
+
 export function saveSession(data:Ledger,session:Session,advance?:number):Ledger{
   const sub=data.subs.find(s=>s.id===session.subId)
   const rest=data.sessions.filter(s=>s.id!==session.id)
   const old=data.sessions.find(s=>s.id===session.id)
   for(const entry of session.amounts){
     const q=sub?.quotas.find(x=>x.id===entry.id)
-    if(!q || !sessionCounts(session,q)) continue
+    if(!q || entry.unit!==q.unit || !sessionCounts(session,q)) continue
     const allowed=round(q.cap-actual(q,rest))
     if(entry.amount>allowed) throw new Error(q.title+' 最多还可记录 '+Math.max(0,allowed)+' '+q.unit)
   }

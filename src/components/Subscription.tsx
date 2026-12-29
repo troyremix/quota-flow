@@ -132,18 +132,25 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
 }
 
 export function UsageEditor({subId,importMode}:{subId?:string;importMode?:boolean}){
-  const {stats,data,save,open,now}=useApp()
+  const {stats,data,save,now}=useApp()
   const active=stats.active.map(x=>x.sub)
   const initial=active.find(x=>x.id===subId) || stats.priority?.sub || active[0]
   const [draft,set]=useState(()=>initial?draftOf(data,initial):null)
   const [show,showImport]=useState(!!importMode)
+  const [help,showHelp]=useState(false)
   const [text,write]=useState('')
   const [parsed,setParsed]=useState<string[]>([])
+  const [snapshots,remember]=useState<Record<string,{at:number;used:number}>>({})
   const [touched,touch]=useState<string[]>([])
   const [error,fail]=useState('')
   const [msg,info]=useState('')
   if(!draft)return <SubscriptionEditor/>
   const edit=(q:Quota)=>{
+    if(snapshots[q.id]&&draft.quotas.find(w=>w.id===q.id)?.used!==q.used){
+      const keep={...snapshots}
+      delete keep[q.id]
+      remember(keep)
+    }
     touch(ids=>Array.from(new Set([...ids,q.id])))
     set({...draft,quotas:draft.quotas.map(w=>w.id===q.id?q:w)})
   }
@@ -151,17 +158,18 @@ export function UsageEditor({subId,importMode}:{subId?:string;importMode?:boolea
     validate(draft)
     if(text.trim()&&!parsed.length)throw new Error('请先解析粘贴的内容，或清空后手动更新')
     const ids=[...touched,...parsed]
-    await save(saveSubscription(data,draft,Date.now(),parsed.length?'import':'snapshot',ids.length?ids:draft.quotas.map(q=>q.id)),'已更新 '+draft.name)
+    await save(saveSubscription(data,draft,Date.now(),parsed.length?'import':'snapshot',ids.length?ids:draft.quotas.map(q=>q.id),snapshots),'已更新 '+draft.name)
   }
   const parse=(raw:string)=>{
     try{
       const readings=parseReadings(raw)
-      const result=applyReadings(draft.quotas,readings)
+      const result=applyReadings(draft.quotas,readings,Date.now(),data)
       set({...draft,quotas:result.quotas})
       write('')
       setParsed(result.ids)
+      remember(result.snapshots)
       const stamp=readings[0].at
-      info('已提取 '+result.ids.length+' 项用量'+(stamp?'（'+dateStamp(stamp)+'）':'')+'，请核对下方数值与重置时间。')
+      info('已提取 '+result.ids.length+' 项用量'+(stamp?'（'+dateStamp(stamp)+'）':'')+'。'+(result.skipped?'跳过 '+result.skipped+' 项过期或较旧的用量。':'')+(result.added?'已加上此后记录的会话消耗。':'')+'请核对数值和重置时间。')
       showImport(false)
       fail('')
     }catch(e){fail((e as Error).message)}
@@ -171,15 +179,20 @@ export function UsageEditor({subId,importMode}:{subId?:string;importMode?:boolea
       <div className="sub-select"><Logo provider={draft.provider} size={42}/>
         <Select aria-label="选择订阅" value={draft.id} onChange={e=>{
           const next=active.find(x=>x.id===e.target.value)!
-          set(draftOf(data,next));write('');setParsed([]);touch([]);info('');fail('')
+          set(draftOf(data,next));write('');setParsed([]);remember({});touch([]);info('');fail('')
         }}>{active.map(s=><option key={s.id} value={s.id}>{s.name}{s.plan?' · '+s.plan:''}</option>)}</Select>
       </div>
       <div className="form-between">
         <button className="text-btn" onClick={()=>showImport(!show)}><ClipboardPaste size={17}/>{show?'收起导入':'粘贴或导入用量'}</button>
-        <button className="text-btn muted" onClick={()=>open({type:'usageHelp'})}><CircleHelp size={16}/>数据来源</button>
+        <button className="text-btn muted" aria-expanded={help} onClick={()=>showHelp(!help)}><CircleHelp size={16}/>数据来源</button>
       </div>
+      {help&&<div className="note-box">
+        <p>以平台用量页或 CLI 状态为准。可粘贴带百分比的状态文本，也可导入 Codex 会话 JSONL 或 Claude Code 状态栏的额度 JSON。</p>
+        <p>用量需手动校准或导入。固定周期会按设定时间重置。</p>
+        {catalog[draft.provider].url&&<a className="text-btn external" target="_blank" rel="noreferrer" href={catalog[draft.provider].url}>打开 {catalog[draft.provider].name} 官方页面</a>}
+      </div>}
       {show&&<div className="form-grid field-card">
-        <textarea rows={4} maxLength={120000} aria-label="额度文本" placeholder={'粘贴 /status 输出或额度 JSON，例如\n5h limit: 72% left\nWeekly limit: 38% used'} value={text} onChange={e=>{write(e.target.value);setParsed([]);fail('')}}/>
+        <textarea rows={4} maxLength={120000} aria-label="额度文本" placeholder={'粘贴 /status 输出或额度 JSON，例如\n5h limit: 72% left\nWeekly limit: 38% used'} value={text} onChange={e=>{write(e.target.value);setParsed([]);remember({});fail('')}}/>
         <div className="form-between">
           <label className="file-btn text-btn"><FileUp size={16}/>选择文件<input type="file" accept=".jsonl,.json,.txt" onChange={async e=>{
             const file=e.target.files?.[0]; e.target.value=''

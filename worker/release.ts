@@ -38,8 +38,11 @@ async function load(source:string):Promise<Release>{
 }
 
 async function latest(){
-  try{return await load(sources[0])}
-  catch{return load(sources[1])}
+  // Pages can cache a branch URL for ten minutes. A common two-minute key
+  // keeps edge caching effective without sending any device or user details.
+  const channel='?window='+Math.floor(Date.now()/120000)
+  try{return await load(sources[0]+channel)}
+  catch{return load(sources[1]+channel)}
 }
 
 let cached:Release|undefined
@@ -54,7 +57,8 @@ export async function frontend(fallback:Release,now=Date.now()){
     }).catch((e:unknown)=>{
       lastStatus=e instanceof Error && /^(release-unavailable-\d+|invalid-release|too-large)$/.test(e.message)?e.message:'unavailable'
     }).finally(()=>{
-      nextCheck=Date.now()+(lastStatus==='current'?120000:30000)
+      const time=Date.now()
+      nextCheck=lastStatus==='current'?(Math.floor(time/120000)+1)*120000:time+30000
       pending=undefined
     })
     await pending

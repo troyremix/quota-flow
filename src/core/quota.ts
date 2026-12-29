@@ -83,7 +83,7 @@ export function actual(q:Quota,sessions:Session[],until=Infinity){
   let value=q.used
   for(const s of sessions){
     if(s.at>until || !sessionCounts(s,q)) continue
-    const entry=s.amounts.find(a=>a.id===q.id)
+    const entry=s.amounts.find(a=>a.id===q.id&&a.unit===q.unit)
     if(entry) value+=entry.amount
   }
   return round(value)
@@ -140,7 +140,7 @@ export function pace(view:ReturnType<typeof getView>,now:number){
 }
 
 export function lastUpdate(q:Quota,sessions:Session[]){
-  return sessions.reduce((at,s)=>s.at>at && s.amounts.some(a=>a.id===q.id && a.amount>0)?s.at:at,Math.max(q.measuredAt,q.cycleStart))
+  return sessions.reduce((at,s)=>s.at>at && s.amounts.some(a=>a.id===q.id && a.unit===q.unit && a.amount>0)?s.at:at,Math.max(q.measuredAt,q.cycleStart))
 }
 
 export function overview(sub:Subscription,sessions:Session[]){
