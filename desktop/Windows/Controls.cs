@@ -13,7 +13,7 @@ namespace QuotaFlow
         Button ActionButton(string text,EventHandler action,bool primary=false)
         {
             var item=new Button{
-                Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(Px(10),Px(4),Px(10),Px(4)),
+                Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(Px(7),Px(4),Px(7),Px(4)),
                 FlatStyle=FlatStyle.Flat,BackColor=primary?Color.FromArgb(40,104,237):Color.FromArgb(238,244,255),
                 ForeColor=primary?Color.White:Color.FromArgb(35,81,170),Cursor=Cursors.Hand,UseVisualStyleBackColor=false
             };
@@ -27,10 +27,11 @@ namespace QuotaFlow
             locationBar.Text="私密版    "+origin;
             toolbar.Visible=true;
             while(toolbar.Controls.Count>0)toolbar.Controls[0].Dispose();
+            toolbar.Controls.Add(ActionButton("检测修复",(_,e)=>Repair(false),true));
             toolbar.Controls.Add(ActionButton("重新登录",async (_,e)=>await Connect()));
             toolbar.Controls.Add(ActionButton("浏览器连接",(_,e)=>UseBrowser()));
-            toolbar.Controls.Add(ActionButton("收至托盘",(_,e)=>Hide()));
-            var chk=new CheckBox{AutoSize=true,Text="随 Windows 启动",Margin=new Padding(Px(12),Px(10),0,0)};
+            toolbar.Controls.Add(ActionButton("托盘",(_,e)=>Hide()));
+            var chk=new CheckBox{AutoSize=true,Text="随 Windows 启动",Margin=new Padding(Px(5),Px(10),0,0)};
             string run="\""+Application.ExecutablePath+"\" --tray";
             try
             {

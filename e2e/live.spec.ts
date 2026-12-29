@@ -289,3 +289,34 @@ test('the last confirmed reading paints immediately while a slow wake-up request
   }finally{release()}
   await expect.poll(()=>s.state.refreshes).toBe(1)
 })
+
+test('paired Windows failures show a repair path and recover each client independently',async({page})=>{
+  const s=await service()
+  await s.pair()
+  const data=readings()
+  data.codex={status:'failed',windows:[],resetCredits:null,allowed:null}
+  data.gemini={status:'missing',windows:[],resetCredits:null,allowed:null}
+  await s.push(data)
+  await s.attach(page)
+  await page.goto('./')
+  await expect(page.locator('.feed-status')).toContainText('读取失败')
+  await expect(page.locator('.live-gemini')).toContainText('未找到')
+  await expect(page.locator('.hero-number')).toHaveText('—')
+  await button(page,'自动同步设置').click()
+  await expect(dialog(page).getByRole('link',{name:'下载 Windows 修复版'})).toHaveAttribute('href',/QuotaFlowSetup\.exe$/)
+  await fit(page)
+  await button(page,'完成').click()
+  s.state.now+=9000
+  data.codex=readings().codex
+  data.gemini.status='network'
+  await s.push(data)
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+  await expect(page.locator('.live-codex')).toContainText('剩余 82%')
+  await expect(page.locator('.live-gemini')).toContainText('无法连接额度服务')
+  await expect(page.locator('.hero-number')).toHaveText('41%')
+  s.state.now+=9000
+  await s.push(readings())
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+  await expect(page.locator('.hero-number')).toHaveText('55%')
+  await expect(page.locator('.feed-status')).toContainText('Windows 已连接')
+})

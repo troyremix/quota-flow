@@ -70,16 +70,24 @@ namespace QuotaFlow
 
         public static string Resolve(bool codex)
         {
+            var portable=OfficialTools.Existing(codex);
+            if(portable!=null)return portable;
             string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string roaming=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string exe=codex?"codex.exe":"agy.exe";
             string[] common=codex?new[]{
                 Path.Combine(home,@".codex\bin"),
+                Path.Combine(local,@"Microsoft\WinGet\Links"),
+                Path.Combine(local,@"Programs\Codex\resources\bin"),
                 Path.Combine(local,@"Programs\Codex\resources"),
                 Path.Combine(local,@"OpenAI\Codex\resources"),
                 Path.Combine(home,@".local\bin")
-            }:new[]{Path.Combine(local,@"agy\bin"),Path.Combine(home,@".gemini\antigravity-cli\bin"),Path.Combine(home,@".local\bin")};
+            } : new[]{
+                Path.Combine(local,@"agy\bin"),Path.Combine(home,@".gemini\antigravity-cli\bin"),Path.Combine(home,@".local\bin"),
+                Path.Combine(local,@"Programs\Antigravity\bin"),Path.Combine(local,@"Programs\Antigravity\resources\bin"),
+                Path.Combine(home,@".antigravity\bin"),Path.Combine(local,@"Programs\Antigravity\resources\app\bin")
+            };
             var folders=common.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';')).Concat(new[]{Path.Combine(roaming,"npm")});
             foreach(var raw in folders.Distinct(StringComparer.OrdinalIgnoreCase))
             {

@@ -59,6 +59,15 @@ namespace QuotaFlow
                 delay=Math.Min(6,delay*2);
             }
         }
+        public void RequestRefresh()
+        {
+            // Only a local, user-initiated repair can request this extra read.
+            try
+            {
+                if(!disposed&&ready&&Trusted(core.Source,origin))core.PostWebMessageAsJson("{\"type\":\"resample\"}");
+            }
+            catch{ready=false;}
+        }
         public void Pulse()
         {
             try

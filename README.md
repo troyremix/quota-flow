@@ -11,7 +11,7 @@
 
 ## 自动读取 Codex 与 Google AI
 
-[下载 Windows x64 助手](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip) · [源码](desktop/) · [软件包与校验文件](https://github.com/troyremix/quota-flow/releases/latest)
+[安装或修复 Windows 助手](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe) · [Windows x64 便携版](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip) · [源码](desktop/) · [软件包与校验文件](https://github.com/troyremix/quota-flow/releases/latest)
 
 <p align="center">
   <img src="docs/live.png" alt="iPhone 的自动同步总览，使用测试数据" width="33%">
@@ -22,8 +22,14 @@
 
 这项功能需要配套的私密版和一台已登录的 Windows 10 或 11 电脑。公共 GitHub Pages 只处理本机数据。公开下载包不包含私密版地址或登录凭证。
 
+**已配对但查询失败时**，在 Windows 右下角托盘退出旧助手，运行 `QuotaFlowSetup.exe`，点「是」。它会保留配对并自动检测。需要登录的项目点「官方登录」即可。请勿先断开电脑，断开会清除自动读数和重置统计。
+
+安装器包含与便携版相同的应用，安装到 `%LOCALAPPDATA%\QuotaFlowSync\App` 并创建开始菜单快捷方式。只有选择修复时才会按需从 OpenAI GitHub Releases 或 Google 官方下载缺失或兼容性有问题的工具，合计最多约 543 MB，临时文件和解压需约 1 GB 空间。SHA-256 或 SHA-512 校验通过后才会使用。它们在 `%LOCALAPPDATA%\QuotaFlowSync\Tools` 下独立保存，不更改 PATH 或覆盖系统客户端。安装器不会自动为你勾选开机启动。
+
+**首次使用**可安装上面的修复版，也可使用便携版。
+
 1. 用个人订阅账号登录官方 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli#setup)。若尚未登录，请在 Windows 终端分别执行 `codex login`、`agy login`。Codex 选择 ChatGPT 登录。Antigravity 选择个人 Google 账号。API 密钥不能提供个人订阅额度。
-2. 在 Windows 解压完整 ZIP，运行 `QuotaFlowSync.exe`。需要 .NET Framework 4.8 和 Microsoft Edge WebView2。软件包未做商业代码签名，可比对 Release 中的 SHA-256 校验文件，不需要管理员权限。
+2. 在 Windows 使用安装器，或解压完整 ZIP，运行 `QuotaFlowSync.exe`。需要 .NET Framework 4.8 和 Microsoft Edge WebView2。软件包未做商业代码签名，可比对 Release 中的 SHA-256 校验文件，不需要管理员权限。
 3. 从私密版「设置 → 自动同步」复制地址到助手，使用与手机相同的 ChatGPT 账号登录私密版，点「连接这台电脑」。可选择随 Windows 启动。关闭窗口后助手会在系统托盘继续运行。开机时网络还没连上，助手会自动重试加载私密版。若内嵌登录受限，选「浏览器连接」，允许访问本机网络，登录完成后根据提示再点一次这个按钮。浏览器模式需要保留对应标签页，浏览器休眠可能延迟同步。
 4. 用 iPhone、iPad 或电脑登录同一私密版。私密版默认进入「我的空间」，尚未连接时显示连接引导。iPhone 推荐在 Safari 分享菜单里选「添加到主屏幕」。无需复制日志或反复录入用量。
 
@@ -33,7 +39,7 @@
 - 首页显示 Codex 和 Gemini 主组，其他组在详情分开显示。一个组的短期和每周限制同时生效。缺失的比例或时间不会猜测。超过 3 分钟、平台读取失败、已到重置点但尚未确认的读数不会参与建议或平均值。每个窗口只在观察到下一周期时累计重置，长时间掉线可能少计。重置券与重置次数分开显示。
 - 每种服务只有一个启用中的手动订阅时，沿用它的名称、价格和会话关联，保留原始手动记录。连接期间会话不再重复扣费。存在多个同类订阅时，自动读数单独显示。可在自动订阅详情的「套餐与费用」维护名称和价格。备份只包含自填的套餐与订阅资料、项目和会话。断开电脑会删除私密版上的自动读数和这些重置统计，原有手动订阅恢复显示。
 - 助手只会发送随机配对编号、状态、额度、窗口长度、重置时间和可选的重置券数量。代码不读取登录凭证或会话文件，也不把 CLI 原始响应、账号名、项目路径或错误日志发给私密版。浏览器备选连接只在用户点击后启用，监听本机回环地址，每次需要临时随机值和匹配的私密站点来源。
-- 停用时，在私密版「设置 → 自动同步」断开电脑。取消随 Windows 启动并从托盘退出后，可删除解压目录和本机配置目录 `%LOCALAPPDATA%\QuotaFlowSync`。清除手机浏览器的站点数据也会清除该设备缓存。
+- 停用时，在私密版「设置 → 自动同步」断开电脑。取消随 Windows 启动并从托盘退出后，可删除开始菜单中的 QuotaFlow 快捷方式、便携版目录和本机配置目录 `%LOCALAPPDATA%\QuotaFlowSync`。清除手机浏览器的站点数据也会清除该设备缓存。
 
 ## 使用本机版
 

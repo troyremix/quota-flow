@@ -19,6 +19,8 @@ namespace QuotaFlow
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if(Array.IndexOf(args,"--self-test")>=0)return Smoke.Run();
+            if(Array.IndexOf(args,"--self-test-clients")>=0&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")
+                return Task.Run(Smoke.OfficialClients).GetAwaiter().GetResult();
             using(var instance = new Mutex(true,@"Local\QuotaFlowSync-3EC6C339",out bool owner))
             {
                 if(!owner)
@@ -28,7 +30,7 @@ namespace QuotaFlow
                 }
                 try
                 {
-                    using(var window = new Dashboard(Array.IndexOf(args,"--tray")>=0))
+                    using(var window = new Dashboard(Array.IndexOf(args,"--tray")>=0,Array.IndexOf(args,"--repair")>=0,Array.IndexOf(args,"--check")>=0))
                         Application.Run(window);
                     return 0;
                 }
@@ -62,7 +64,7 @@ namespace QuotaFlow
         readonly Label locationBar=new Label{AutoEllipsis=true,Dock=DockStyle.Top,Height=28,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(12,0,8,0),ForeColor=Color.FromArgb(60,83,118),BackColor=Color.White};
         readonly FlowLayoutPanel toolbar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=58,Padding=new Padding(9,8,0,0),BackColor=Color.White,WrapContents=false};
 
-        public Dashboard(bool minimize)
+        public Dashboard(bool minimize,bool repair=false,bool check=false)
         {
             Directory.CreateDirectory(Folder);
             var idFile=Path.Combine(Folder,"device.txt");
@@ -87,6 +89,7 @@ namespace QuotaFlow
             ConfigureTray();
             pulse.Tick+=(_,e)=>channel?.Pulse();
             Shown+=async (_,e)=>{
+                if(repair||check)BeginInvoke(new Action(()=>Repair(repair)));
                 if(origin==null){Setup();return;}
                 // WebView2 needs a created parent window, even on tray startup.
                 if(minimize)Opacity=0;
@@ -110,6 +113,7 @@ namespace QuotaFlow
             tray.Text="QuotaFlow · 同步助手";
             tray.ContextMenuStrip=new ContextMenuStrip();
             tray.ContextMenuStrip.Items.Add("打开同步助手",null,(_,e)=>RestoreWindow());
+            tray.ContextMenuStrip.Items.Add("检测并修复",null,(_,e)=>Repair(false));
             tray.ContextMenuStrip.Items.Add("退出助手",null,(_,e)=>{quitting=true;Close();});
             tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
             tray.Visible=true;
@@ -167,15 +171,37 @@ namespace QuotaFlow
             finally{lock(readLock){busy=false;}}
         }
         readonly string[] executables=new string[2];
-        async Task<Reading> Sample(bool codex)
+        readonly SemaphoreSlim[] checking={new SemaphoreSlim(1),new SemaphoreSlim(1)};
+        RepairWindow repairWindow;
+        async Task<Reading> Sample(bool codex,bool rescan=false)
         {
+            int index=codex?0:1;
+            await checking[index].WaitAsync().ConfigureAwait(false);
             try
             {
-                int index=codex?0:1;
-                if(!File.Exists(executables[index]))executables[index]=QuotaFlow.Location.Resolve(codex);
+                if(rescan||!File.Exists(executables[index]))executables[index]=QuotaFlow.Location.Resolve(codex);
                 return await Collector.Read(executables[index],codex).ConfigureAwait(false);
             }
             catch{return Reading.Error("failed");}
+            finally{checking[index].Release();}
+        }
+        void Repair(bool auto)
+        {
+            RestoreWindow();
+            if(repairWindow==null||repairWindow.IsDisposed)
+            {
+                repairWindow=new RepairWindow(
+                    codex=>Task.Run(()=>Sample(codex,true)),
+                    codex=>executables[codex?0:1],
+                    ()=>{
+                        if(disposed)return;
+                        lock(readLock){if(!busy)previous=-15000;}
+                        channel?.RequestRefresh();
+                        bridge?.RequestRefresh();
+                    },auto);
+                repairWindow.Show(this);
+            }
+            else repairWindow.Activate();
         }
 
         async Task Connect()

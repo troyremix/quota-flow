@@ -10,6 +10,7 @@ import {Bar,Confirm,Logo,SaveFooter,Select,Sheet} from './kit'
 import {NumberBox} from './Inputs'
 
 const download='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip'
+const setupDownload='https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe'
 const docs={codex:'https://developers.openai.com/codex/cli/',gemini:'https://antigravity.google/docs/getting-started?tab=cli#setup'}
 const label=(p:LiveProvider)=>p==='codex'?'Codex CLI':'Antigravity CLI'
 function percent(n:number,precise=false){
@@ -120,7 +121,7 @@ export function LiveDetail({link}:{link:LiveLink}){
       <div className="form-between"><div><strong>{status}</strong><div className="hint">{s?.at?'上次成功 '+dateStamp(s.at):'暂无成功读数'}</div></div>
         <button className="text-btn" onClick={()=>open({type:'live'})}>同步设置<ChevronRight size={15}/></button></div>
       {live.note&&<p className="hint" role="status">{live.note}</p>}
-      {!main?.valid&&<div className="live-warning"><CircleAlert size={18}/><span>{live.error||(!s?'电脑尚未返回结果。':s.status!=='ok'?'请在 Windows 检查 '+label(provider)+'，可在同步设置查看步骤。':isRecent(s,now)?'原定重置时间已到，等待平台返回新读数。':'请确认电脑处于唤醒状态，且同步助手正在运行。')} 旧读数不参与计算。</span></div>}
+      {!main?.valid&&<div className="live-warning"><CircleAlert size={18}/><span>{live.error||(!s?'电脑尚未返回结果。':s.status!=='ok'?'请在 Windows 同步助手点「检测修复」，检查 '+label(provider)+'。':isRecent(s,now)?'原定重置时间已到，等待平台返回新读数。':'请确认电脑处于唤醒状态，且同步助手正在运行。')} 旧读数不参与计算。</span></div>}
       {ordered.map((g,index)=><section className="field-card live-detail" key={g.id}>
         <div className="form-between"><h3>{groupName(g.id)}</h3><small>{index===0?'首页显示':'独立额度'}</small></div>
         {g.windows.map(w=>{
@@ -185,6 +186,12 @@ export function LiveSetup(){
           </div>
         })}
       </div>
+      {providersLive.some(p=>feed[p]&&feed[p].status!=='ok')&&<div className="field-card">
+        <h3>在 Windows 上修复</h3>
+        <p className="hint">在助手底部点「检测修复」。如果旧版没有这个按钮，请先从系统托盘退出旧助手，再打开新版安装程序。已有配对会保留。</p>
+        <a className="btn subtle block" href={setupDownload} target="_blank" rel="noopener noreferrer"><Download size={16}/>下载 Windows 修复版</a>
+        <p className="hint">按提示登录对应平台。助手只在本机补齐所需工具，不用重新输入私密版地址。</p>
+      </div>}
       <p className="hint">电脑清醒且助手运行时约每分钟查询一次。超过 3 分钟或查询失败的读数会标为过期。按「刷新额度」可请求电脑提前查询。</p>
       </>:<>
         <div className="feed-intro"><Monitor size={25}/><div><strong>只需在 Windows 连接一次</strong><p>以后用手机打开这个私密版，就能看到电脑自动读取的额度。</p></div></div>
@@ -200,7 +207,9 @@ export function LiveSetup(){
               <code>{p==='codex'?'codex':'agy'} login</code></div>)}
             <p>Google AI 使用个人 Google 账号和支持 <code>agy usage --json</code> 的新版 CLI。API 密钥无法读取订阅额度。</p>
           </li>
-          <li><h3>下载并解压助手</h3>
+          <li><h3>安装同步助手</h3>
+            <a className="btn subtle block" href={setupDownload} target="_blank" rel="noopener noreferrer"><Download size={17}/>一键安装与检测</a>
+            <p>运行 <code>QuotaFlowSetup.exe</code>。首次安装可自动检测并补齐所需的官方命令行工具，也可使用下方的便携版。</p>
             <a className="btn subtle block" href={download} target="_blank" rel="noopener noreferrer"><Download size={17}/>下载 Windows x64 助手</a>
             <p>将整个 ZIP 解压到固定目录，双击 <code>QuotaFlowSync.exe</code>。无需管理员权限。</p>
           </li>

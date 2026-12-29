@@ -85,12 +85,19 @@ namespace QuotaFlow
         {
             if(string.IsNullOrWhiteSpace(message))return null;
             var value=message.ToLowerInvariant();
-            if(value.Contains("429")||value.Contains("too many requests")||value.Contains("rate limit exceeded"))return "busy";
+            if(value.Contains("too many requests")||value.Contains("rate limit exceeded")||Regex.IsMatch(value,@"\b429\b"))return "busy";
+            if(value.Contains("config.toml")||value.Contains("error loading config")||value.Contains("invalid configuration"))return "config";
+            if(value.Contains("api key")||value.Contains("api-key")||value.Contains("api_key")||value.Contains("apikey"))return "account";
+            if(value.Contains("permission denied")||value.Contains("access is denied")||value.Contains("forbidden")||Regex.IsMatch(value,@"\b403\b"))return "access";
+            if(value.Contains("error sending request")||value.Contains("connect error")||value.Contains("failed to connect")||
+               value.Contains("connection refused")||value.Contains("tls handshake")||value.Contains("dns error")||
+               value.Contains("certificate verify")||value.Contains("connection reset")||value.Contains("failed to fetch")||
+               value.Contains("network is unreachable")||value.Contains("proxy error")||value.Contains("timed out"))return "network";
             if(value.Contains("unknown command")||value.Contains("unknown flag")||value.Contains("unrecognized subcommand")||
                 value.Contains("unexpected argument")||value.Contains("unknown option"))return "format";
             if(value.Contains("sign in")||value.Contains("signed in")||value.Contains("log in")||value.Contains("login")||
                 value.Contains("unauthorized")||value.Contains("authentication")||value.Contains("unauthenticated")||
-                value.Contains("requires auth")||value.Contains("chatgpt account")||value.Contains("401"))return "login";
+                value.Contains("requires auth")||value.Contains("chatgpt account")||value.Contains("not logged")||value.Contains("refresh token")||Regex.IsMatch(value,@"\b401\b"))return "login";
             return null;
         }
 

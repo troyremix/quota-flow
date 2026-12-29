@@ -11,7 +11,7 @@ export const windowSchema=z.strictObject({
   left:z.number().min(0).max(100).nullable(),
   amount:z.number().min(0).max(1e15).nullable(),next:epoch.nullable(),
 })
-const status=z.enum(['ok','missing','login','timeout','unavailable','failed','format','busy'])
+const status=z.enum(['ok','missing','login','timeout','unavailable','failed','format','busy','start','access','network','config','handshake','account','response'])
 const readingShape={
   status,allowed:z.boolean().nullable(),resetCredits:z.number().int().min(0).max(1e6).nullable(),
 }

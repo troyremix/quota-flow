@@ -38,6 +38,17 @@ internal class Program
             Console.WriteLine("""{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","remaining_fraction":0.47,"reset_time":"2030-01-01T00:00:00Z"}]}]}}}""");
             return 0;
         }
+        if(args.Length==2 && args[0]=="--test-repair")
+        {
+            var token=System.Threading.CancellationToken.None;
+            foreach(bool codex in new[]{true,false})
+            {
+                var path=await OfficialTools.Install(args[1],codex,null,token);
+                Check(OfficialTools.Verified(path,codex),"Verified official "+(codex?"Codex":"Antigravity")+" Windows binary");
+                Check(await OfficialTools.Install(args[1],codex,null,token)==path,"Verified copy can be reused without another download");
+            }
+            return 0;
+        }
         if(args.Length==2 && args[0]=="--verify-agy")
         {
             var agy=await Collector.Read(args[1],false);
@@ -63,6 +74,16 @@ internal class Program
             Console.WriteLine("Official CLI status: {0}, windows: {1}, reset times: {2}", result.status,result.windows.Length,result.windows.Count(r=>r.next.HasValue));
             return result.status=="ok"?0:2;
         }
+        Check(OfficialTools.Trusted(new Uri(OfficialTools.CodexUrl),true)&&OfficialTools.Trusted(new Uri(OfficialTools.GoogleUrl),false),"Fixed upstream installers");
+        Check(!OfficialTools.Trusted(new Uri("https://release-assets.githubusercontent.com.example.net/foo"),true)&&
+           !OfficialTools.Trusted(new Uri("http://objects.githubusercontent.com/foo"),true)&&
+           !OfficialTools.Trusted(new Uri("https://storage.googleapis.com/elsewhere"),false),"Reject unrelated download destinations");
+        Check(Readings.Diagnostic("error sending request to backend")=="network","Connection failure");
+        Check(Readings.Diagnostic("Access is denied")=="access","Access denied");
+        Check(Readings.Diagnostic("invalid configuration in config.toml")=="config","Configuration failure");
+        Check(Readings.Diagnostic("Signed in using an API key")=="account","Account login type");
+        Check(Readings.Diagnostic("429 too many requests")=="busy","Throttling category");
+        Check(Readings.Diagnostic("error: 40122 at 42991") == null,"No HTTP status inferred from incidental numbers");
         var response=Readings.Codex(Readings.Parse("""
         {"accountId":"private-id","ordinaryUsageAllowed":false,"rateLimitResetCredits":{"availableCount":3,"credits":[{"id":"private-id"}]},
          "rateLimits":{"primary":{"usedPercent":90}},"rateLimitsByLimitId":{

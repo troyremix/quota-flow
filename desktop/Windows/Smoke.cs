@@ -12,6 +12,25 @@ namespace QuotaFlow
     // Runs only in the Windows release check. No user profile, CLI or cloud account is used.
     internal static class Smoke
     {
+        internal static async System.Threading.Tasks.Task<int> OfficialClients()
+        {
+            foreach(bool codex in new[]{true,false})
+            {
+                var path=OfficialTools.Existing(codex);
+                if(path==null||Location.Resolve(codex)!=path)return codex?10:11;
+                var r=await Collector.Read(path,codex);
+                if(r.status!="login"||r.windows.Length!=0)
+                {
+                    var codes=new[]{"failed","start","network","handshake","response","config","format","unavailable","account","timeout","access","busy"};
+                    return (codex?30:50)+Array.IndexOf(codes,r.status);
+                }
+            }
+            using(var win=new RepairWindow(_=>System.Threading.Tasks.Task.FromResult(Reading.Error("login")),_=>null,()=>{},false))
+            {
+                if(win.Controls.Count<8||!RepairWindow.NeedsTool("missing")||RepairWindow.NeedsTool("login"))return 12;
+            }
+            return 0;
+        }
         internal static int Run()
         {
             try

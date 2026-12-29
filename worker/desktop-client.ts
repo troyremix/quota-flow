@@ -1,7 +1,7 @@
 import {groupName,liveError,providersLive,SYNC_MS,windowName} from '../src/core/liveLabels'
 import type {LiveFeed,QuotaReport} from '../src/core/live'
 
-type BridgeEvent={type:'tick';device:string}|{type:'result';device:string;report:QuotaReport}
+type BridgeEvent={type:'resample'}|{type:'tick';device:string;force?:boolean}|{type:'result';device:string;report:QuotaReport}
 type WebView={postMessage:(payload:string)=>void;addEventListener:(type:string,cb:(event:{data:BridgeEvent})=>void)=>void}
 const native=(window as Window & {chrome?:{webview?:WebView}}).chrome?.webview
 const button=(id:string)=>document.getElementById(id) as HTMLButtonElement
@@ -40,9 +40,13 @@ function render(feed:LiveFeed|null){
     badge.textContent=!s?'等待连接':s.status==='ok'?'已同步 '+fmt(s.at):'需要检查'
     badge.className=!s?'':s.status==='ok'?'good':'bad'
     const cmd=p==='codex'?'codex login':'agy login'
+    const fix=s?.status==='login'||s?.status==='account'?'在「检测修复」中选择官方登录，或运行 '+cmd+'。':
+      s?.status==='network'?'检查此电脑的网络与代理，恢复后会自动重试。':
+      s?.status==='busy'||s?.status==='timeout'?'助手会自动重试。':s?.status==='config'?'请在官方客户端检查本机配置。':
+      '在助手底部点「检测修复」。如果看不到按钮，请先更新助手。'
     text(p+'-text',!s?(p==='codex'?'Codex CLI · ChatGPT 订阅':'Antigravity CLI · Google 账号'):
       s.status==='ok'?s.windows.map(w=>groupName(w.group)+' '+windowName(w)+' 剩 '+(w.left===null?w.amount+' 次':w.left+'%')).join(' · '):
-      liveError[s.status]+'。'+(s.status==='missing'?'安装 '+(p==='codex'?'Codex CLI':'Antigravity CLI')+' 后重启助手。':'在终端运行 '+cmd+'，检查登录状态与客户端版本。'))
+      (liveError[s.status]||'需要检查')+'。'+fix)
   }
 }
 async function refresh(){
@@ -84,9 +88,14 @@ async function tick(){
   if(due)await collect()
 }
 async function onMessage(message:BridgeEvent){
+  if(message?.type==='resample'){
+    if(native&&checked&&remote===device&&!readingAt){attempt=0;await collect()}
+    return
+  }
   if(!valid(message?.device))return
   if(message.type==='tick'){
     device=message.device
+    if(fallback&&message.force&&!readingAt){attempt=0;await collect()}
     await tick()
   }else if(message.type==='result'&&readingAt&&device===message.device&&device===remote){
     try{

@@ -16,5 +16,7 @@ export function windowName(w:Pick<LiveWindow,'minutes'|'id'>){
 }
 export const liveError:Record<LiveStatus,string>={
   ok:'已同步',missing:'电脑未找到命令行工具',login:'需要在电脑上重新登录',timeout:'平台查询超时',
+  start:'命令行工具未能启动',access:'系统或平台拒绝访问',network:'无法连接额度服务',config:'客户端配置有误',
+  handshake:'Codex 初始化失败',account:'当前登录方式不支持订阅额度',response:'平台没有返回有效读数',
   unavailable:'平台没有返回可用额度',format:'请检查命令行工具版本',failed:'查询失败，请检查登录和网络',busy:'平台限制查询频率，稍后重试',
 }

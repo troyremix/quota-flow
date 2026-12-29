@@ -34,15 +34,12 @@ jobs:
           $env:CODEX_HOME = "$env:RUNNER_TEMP/empty-codex"
           New-Item -ItemType Directory -Path $env:CODEX_HOME | Out-Null
           dotnet run --project desktop/Tests -c Release --no-build -- --verify-codex-npm "$prefix"
-      - name: Check an unauthenticated official Antigravity CLI
+      - name: Download and validate both clients using the Windows repair code
         run: |
-          # Fixed release and hash from Google's official Windows manifest.
-          $url = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-x64/cli_windows_x64.exe'
-          $expected = '4d119ea447aa8a49693c73126df61e3b33bd99b55c0535f745818f50e9e956ea3e2d9e2f730e9194c25a78892401715ba82d3c52bf13b13f9a0a341fc67e7eb3'
-          $agy = "$env:RUNNER_TEMP/agy.exe"
-          Invoke-WebRequest -Uri $url -OutFile $agy
-          if ((Get-FileHash $agy -Algorithm SHA512).Hash -ne $expected) { throw 'Unexpected CLI checksum' }
-          dotnet run --project desktop/Tests -c Release --no-build -- --verify-agy "$agy"
+          $tools = "$env:LOCALAPPDATA/QuotaFlowSync/Tools"
+          dotnet run --project desktop/Tests -c Release --no-build -- --test-repair "$tools"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project desktop/Tests -c Release --no-build -- --verify-agy "$tools/agy-1.6.5/agy.exe"
       - name: Test the Windows WebView2 channel while the window is hidden
         run: |
           $runtime = "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application"
@@ -86,10 +83,31 @@ jobs:
           $proc = Start-Process "$env:RUNNER_TEMP/assistant/QuotaFlowSync.exe" -ArgumentList '--self-test' -PassThru
           if (-not $proc.WaitForExit(45000)) { $proc.Kill(); throw 'Self test timed out' }
           if ($proc.ExitCode -ne 0) { throw "Self test exit code $($proc.ExitCode)" }
+          $env:CODEX_HOME = "$env:RUNNER_TEMP/empty-codex"
+          $probe = Start-Process "$env:RUNNER_TEMP/assistant/QuotaFlowSync.exe" -ArgumentList '--self-test-clients' -PassThru
+          if (-not $probe.WaitForExit(105000)) { $probe.Kill(); throw 'CLI check timed out' }
+          if ($probe.ExitCode -ne 0) { throw "Packaged CLI check exit code $($probe.ExitCode)" }
+          Write-Host "Both signed-out official clients reached from packaged Windows GUI"
+      - name: Build and test single-file installer with the tested ZIP embedded
+        run: |
+          dotnet restore desktop/Setup --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build desktop/Setup -c Release --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $file = "QuotaFlowSetup.exe"
+          Copy-Item "desktop/Setup/bin/Release/net48/$file" $file
+          $installer = Start-Process "$pwd/$file" -ArgumentList '--self-test' -PassThru
+          if (-not $installer.WaitForExit(60000)) { $installer.Kill(); throw 'Installer check timed out' }
+          if ($installer.ExitCode -ne 0) { throw "Installer check exit code $($installer.ExitCode)" }
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
+          Set-Content "$file.sha256" "$hash  $file" -Encoding ascii -NoNewline
+          Write-Host "Installer SHA256 $hash"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: assistant
-          path: QuotaFlow-Windows-x64.zip*
+          path: |
+            QuotaFlow-Windows-x64.zip*
+            QuotaFlowSetup.exe*
           retention-days: 7
 
   release:
@@ -108,8 +126,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c QuotaFlow-Windows-x64.zip.sha256
+          sha256sum -c QuotaFlowSetup.exe.sha256
           tag="windows-${GITHUB_SHA:0:10}"
           if gh release view "$tag" > /dev/null 2>&1; then exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "QuotaFlow · Windows 同步助手 (${GITHUB_SHA:0:7})" \
-            --notes 'Windows 10 / 11 x64。完整解压 ZIP，运行 QuotaFlowSync.exe，按私密版「设置 → 自动同步」中的步骤连接。需要登录 Codex 和 Antigravity 的官方客户端。未进行商业代码签名，附 SHA-256 校验文件。' \
-            QuotaFlow-Windows-x64.zip QuotaFlow-Windows-x64.zip.sha256
+            --notes 'Windows 10 / 11 x64。先在系统托盘退出旧助手，运行 QuotaFlowSetup.exe，选择「是」可检查并按需补齐官方工具。会保留现有配对。也可使用 ZIP 便携版。登录只需在官方客户端完成。未进行商业代码签名，附 SHA-256 校验文件。' \
+            QuotaFlow-Windows-x64.zip QuotaFlow-Windows-x64.zip.sha256 QuotaFlowSetup.exe QuotaFlowSetup.exe.sha256

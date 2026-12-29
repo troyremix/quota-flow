@@ -16,6 +16,8 @@ namespace QuotaFlow
         readonly string origin,device;
         readonly Func<Task<object>> collect;
         readonly int port;
+        int refresh;
+        public void RequestRefresh(){System.Threading.Interlocked.Exchange(ref refresh,1);}
         public string Address => origin+"/desktop#"+port+"."+nonce;
 
         public LocalBridge(string origin, string device, Func<Task<object>> collect)
@@ -59,7 +61,7 @@ namespace QuotaFlow
                 if(req.HttpMethod=="OPTIONS"){res.StatusCode=204;return;}
                 if(req.HttpMethod!="GET"||req.Headers["X-QuotaFlow-Local"]!=nonce)
                 {res.StatusCode=403;return;}
-                object msg=path=="/hello" ? new {type="tick",device} : await collect().ConfigureAwait(false);
+                object msg=path=="/hello" ? new {type="tick",device,force=System.Threading.Interlocked.Exchange(ref refresh,0)==1} : await collect().ConfigureAwait(false);
                 if(msg==null){res.StatusCode=429;return;}
                 byte[] bytes=Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(msg));
                 res.ContentType="application/json;charset=utf-8";
