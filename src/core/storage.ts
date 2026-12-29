@@ -3,7 +3,7 @@ import {sampleData} from './demo'
 import {dataSchema,emptyLedger,uid,type Ledger} from './schema'
 import {reconcile} from './quota'
 
-export const privateSync = import.meta.env.VITE_PRIVATE_SYNC==='true'
+export const privateSync = import.meta.env.VITE_PRIVATE_SYNC==='true' || document.querySelector('meta[name=quotaflow-sync]')?.getAttribute('content')==='account'
 export type Space='personal'|'demo'
 export type Doc={ledger:Ledger;rev:number; dirty:boolean; stamp:string;lastSync:number}
 export type Book={personal:Doc;demo:Doc;active:Space}

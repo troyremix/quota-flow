@@ -47,3 +47,17 @@ test('cross-site writes, malformed ledgers and large requests fail closed',async
   assert.equal((await ledgerAPI(request('alice',{rev:0,ledger:{}}),db)).status,400)
   assert.equal((await ledgerAPI(request('alice',{rev:0,ledger:{pad:'x'.repeat(1800000)}}),db)).status,413)
 })
+test('only a complete, bounded static release can be served by the private gateway',async()=>{
+  const {validRelease}=await import('../worker/release')
+  const assets={
+    '/index.html':['text/html;charset=utf-8','YWJj'],
+    '/sw.js':['text/javascript;charset=utf-8','YWJj'],
+    '/manifest.webmanifest':['application/manifest+json','YWJj'],
+  }
+  const release={format:1,revision:'f'.repeat(40),assets}
+  assert.equal(validRelease(release),true)
+  assert.equal(validRelease({...release,assets:{}}),false)
+  assert.equal(validRelease({...release,format:2}),false)
+  assert.equal(validRelease({...release,assets:{...assets,'/api/ledger':['text/html','YWJj']}}),false)
+  assert.equal(validRelease({...release,assets:{...assets,'/assets/a.js':['text/html\nTest','YWJj']}}),false)
+})

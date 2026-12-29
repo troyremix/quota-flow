@@ -36,9 +36,17 @@ npm run test:browser
 
 ## 自动发布
 
-在仓库的 Settings → Pages → Build and deployment 中设置 Source 为 **GitHub Actions**。默认分支 main 每次推送都会运行 [Verify and deploy QuotaFlow](../../actions/workflows/pages.yml)。只有检查通过才会发布 dist。拉取请求只验证，不发布。也可以通过 Run workflow 手动触发。
+默认分支 main 每次推送都会运行 [Verify and deploy QuotaFlow](https://github.com/troyremix/quota-flow/actions/workflows/pages.yml)。通过单元测试、打包校验和浏览器测试后，工作流自动将同一个生产包发布到专用的 gh-pages 分支。拉取请求只验证，不发布。也可以通过 Run workflow 手动触发。
+
+仓库目前使用 GitHub Pages 的 gh-pages 分支根目录。工作流会主动请求一次构建。若仓库切换为 GitHub Actions 模式，改由官方部署步骤发布。请勿手动修改构建分支。
 
 资源引用和 Service Worker 使用相对路径。更新后从后台切回应用可以检查新版本，出现提示时刷新即可。前端静态资源与个人记录分开保存。
+
+## 可选的私密部署
+
+公共网页的前端也可以通过具备身份校验的私密网关运行。worker/ 中的服务端只接受托管平台验证过的身份，请勿直接把它放在允许客户端伪造身份头的公网服务上。D1 的记录按站点用户 ID 隔离，通过版本号写入，遇到冲突时由用户选择保留哪个版本。默认 GitHub Pages 构建不会连接该数据库。
+
+私密网关仅向指定的 GitHub 发布分支发出无凭证的静态资源请求，网站脚本随仓库的已验证前端更新。私密记录不会回传 GitHub。网关后端本身与数据库迁移单独部署。若要使用自己的分支，请先更改 worker/release.ts 中的来源。不要把密钥、私密部署配置或业务数据提交到仓库。
 
 ## 开源组件
 

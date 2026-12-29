@@ -1,6 +1,7 @@
 import {ledgerAPI,type Database} from './api'
+import {frontend,type Release} from './release'
 
-declare const ASSETS:Record<string,[string,string]>
+declare const EMBEDDED:Release
 export default {
   async fetch(request:Request,env:{DB:Database}){
     const url=new URL(request.url)
@@ -11,11 +12,16 @@ export default {
         return Response.json({error:status===400?'Malformed JSON':'Sync temporarily unavailable'},{status,headers:{'Cache-Control':'private, no-store'}})
       }
     }
+    if(!['GET','HEAD'].includes(request.method))return new Response('Not found',{status:404})
+    const {release,source,status}=await frontend(EMBEDDED)
+    if(url.pathname==='/build-info.json')return Response.json({source,status,revision:release.revision},{headers:{'Cache-Control':'private, no-store'}})
     const key=url.pathname==='/'?'/index.html':url.pathname
-    const asset=ASSETS[key]
-    if(!asset||!['GET','HEAD'].includes(request.method))return new Response('Not found',{status:404})
+    const asset=release.assets[key]||EMBEDDED.assets[key]
+    if(!asset)return new Response('Not found',{status:404})
     const [type,body]=asset
-    return new Response(request.method==='HEAD'?null:Uint8Array.from(atob(body),c=>c.charCodeAt(0)),{headers:{
+    const bytes=Uint8Array.from(atob(body),c=>c.charCodeAt(0))
+    const output=key==='/index.html'?new TextDecoder().decode(bytes).replace('<head>','<head><meta name="quotaflow-sync" content="account">'):bytes
+    return new Response(request.method==='HEAD'?null:output,{headers:{
       'Content-Type':type,'Cache-Control':key.startsWith('/assets/')?'private,max-age=31536000,immutable':'private,no-cache',
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
       'Content-Security-Policy':"default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self'"
