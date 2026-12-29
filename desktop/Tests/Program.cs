@@ -1,0 +1,88 @@
+using QuotaFlow;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+internal class Program
+{
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception("Failed: " + message);
+        Console.WriteLine("OK " + message);
+    }
+
+    static async Task<int> Main(string[] args)
+    {
+        // The test executable can stand in for the two official processes.
+        // Exercise the real redirected pipes, request sequence and timeout.
+        if(args.SequenceEqual(new[]{"app-server","--listen","stdio://"}))
+        {
+            if((string)JObject.Parse(Console.ReadLine()!)["method"]!="initialize")return 10;
+            Console.WriteLine("""{"id":1,"result":{"userAgent":"test"}}""");
+            if((string)JObject.Parse(Console.ReadLine()!)["method"]!="initialized")return 11;
+            if((string)JObject.Parse(Console.ReadLine()!)["method"]!="account/rateLimits/read")return 12;
+            Console.WriteLine("""{"method":"irrelevant","params":{}}""");
+            Console.WriteLine("""{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":31,"windowDurationMins":300,"resetsAt":1900000000}}}}""");
+            return 0;
+        }
+        if(args.SequenceEqual(new[]{"usage","--json"}))
+        {
+            Console.Error.WriteLine("status not intended for quota output");
+            Console.WriteLine("""{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","remaining_fraction":0.47,"reset_time":"2030-01-01T00:00:00Z"}]}]}}}""");
+            return 0;
+        }
+        if(args.Length==2 && (args[0]=="--probe-codex"||args[0]=="--probe-agy"))
+        {
+            var result=await Collector.Read(args[1],args[0]=="--probe-codex");
+            Console.WriteLine("Official CLI status: {0}, windows: {1}, reset times: {2}", result.status,result.windows.Length,result.windows.Count(r=>r.next.HasValue));
+            return result.status=="ok"?0:2;
+        }
+        var response=Readings.Codex(Readings.Parse("""
+        {"accountId":"private-id","ordinaryUsageAllowed":false,"rateLimitResetCredits":{"availableCount":3,"credits":[{"id":"private-id"}]},
+         "rateLimits":{"primary":{"usedPercent":90}},"rateLimitsByLimitId":{
+          "codex":{"primary":{"usedPercent":18,"windowDurationMins":300,"resetsAt":1900000000},
+            "secondary":{"usedPercent":37,"windowDurationMins":10080,"resetsAt":1901000000}},
+          "codex_other_spark":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":null}}}}
+        """));
+        Check(response.windows.Length==3&&response.windows[0].left==82&&response.windows[0].next==1900000000000L,"Codex multi-limit and Unix seconds");
+        Check(response.windows[2].group=="spark"&&response.windows[2].left==0&&!response.windows[2].next.HasValue,"Codex exhausted and unknown reset");
+        Check(response.allowed==false&&response.resetCredits==3&&!JsonConvert.SerializeObject(response).Contains("private-id"),"No account or credit identifiers");
+        var legacy=Readings.Codex(Readings.Parse("""{"rateLimits":{"primary":{"usedPercent":0},"secondary":null}}"""));
+        Check(legacy.windows.Single().left==100,"Codex legacy and exact zero");
+        var google=Readings.Antigravity(Readings.Parse("""
+        {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+          {"name":"Gemini Models","buckets":[
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.9997,"reset_time":"2030-01-01T00:00:00Z"},
+            {"id":"gemini-5h","window":"5h","remaining_fraction":0.0,"reset_time":"2030-01-01T01:00:00+01:00"}]},
+          {"name":"Claude and GPT models","buckets":[
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":1},
+            {"id":"3p-5h","window":"5h","remaining_fraction":0.5}]}]}}}
+        """));
+        Check(google.windows.Length==4&&google.windows[0].minutes==10080&&google.windows[1].minutes==300,"Antigravity model groups");
+        Check(google.windows[0].next==1893456000000&&google.windows[1].next==google.windows[0].next,"ISO timestamps use explicit offset");
+        Check(google.windows[0].left==99.97&&google.windows[1].left==0&&google.windows[3].left==50,"Fractions are remaining, not spent");
+        Check(google.windows[2].group=="third-party"&&google.windows[2].next==null,"Separate third-party allowance");
+        var units=Readings.Antigravity(Readings.Parse("""
+        {"groups":[{"name":"Private custom group","buckets":[
+          {"remaining_amount":0},{"remaining_amount":8},{"disabled":true,"remaining_fraction":0.42},
+          {"remaining_fraction":7.9},{"remaining_fraction":-0.01},{"reset_time":"2030-01-01T00:00:00Z"}]}]}
+        """));
+        Check(units.windows.Length==2&&units.windows[0].amount==0&&units.windows[1].amount==8&&units.windows[0].left==null,"No guessed percentage or disabled limits");
+        Check(!JsonConvert.SerializeObject(units).Contains("Private"),"Extra model group names are not relayed");
+        Check(Readings.Antigravity(Readings.Parse("""{"status":"SUCCESS","usage":{"total_tokens":93}}""")).status=="unavailable","Ignore unrelated token totals");
+        Check(Readings.Codex(Readings.Parse("""{"rateLimits":{"primary":{"usedPercent":109}}}""")).status=="unavailable","Reject out-of-range percentages");
+        Check((await Collector.Read(null,true)).status=="missing","A missing CLI cannot report zero usage");
+        Check(Location.Validate("https://example.chatgpt.site/desktop")==null&&Location.Validate("http://localhost/")==null,"Private site pin rejects foreign destinations");
+        if(System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath)=="QuotaFlowTests")
+        {
+            var a=Collector.Read(Environment.ProcessPath,true,8000);
+            var b=Collector.Read(Environment.ProcessPath,false,8000);
+            await Task.WhenAll(a,b);
+            Check(a.Result.windows.Single().left==69,"Codex stdio request sequence");
+            Check(b.Result.windows.Single().left==47,"Antigravity usage command, ignore diagnostics");
+        }
+        return 0;
+    }
+}

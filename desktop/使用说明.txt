@@ -1,0 +1,29 @@
+QuotaFlow · Windows 同步助手（Windows 10 / 11 x64）
+
+1. 将下载的 ZIP 完整解压到固定目录，例如「文档\QuotaFlow」，保留 DLL 和 runtimes 文件夹。
+2. 在本机确认已用订阅账号登录官方客户端。
+   Codex 可以使用 Windows 版自带的命令行工具或单独安装 Codex CLI。
+   需要时，在终端运行 codex login，选择使用 ChatGPT 登录。
+   https://developers.openai.com/codex/cli/
+
+   Google AI 使用 Antigravity 的模型额度。请安装支持 agy usage --json 的新版 Antigravity CLI。
+   需要时，在终端运行 agy login，选择使用个人 Google 账号登录。
+   https://antigravity.google/docs/getting-started/
+
+3. 双击 QuotaFlowSync.exe，粘贴私密版「设置 → 自动同步」中的站点地址。
+   用和手机相同的 ChatGPT 账号登录私密版，再点「连接这台电脑」。
+   如果内嵌窗口登录受限，可以点「浏览器连接」。登录后如没出现按钮，再点一次「浏览器连接」。
+   浏览器模式要求保留该标签页，并允许网页连接本机网络。内嵌模式只需助手在托盘运行。
+
+4. 在 iPhone、iPad 或电脑上打开同一个私密版即可。助手约每分钟读取一次，手机可请求提前刷新。
+   电脑休眠、助手退出或网络中断时，读数将停止更新。重新开机后请启动助手，或勾选「随 Windows 启动」。
+   右键托盘图标可退出。在手机上断开会清除该连接的自动读数，不删除手工数据。
+
+安全与排查
+• 不需要管理员权限。请勿在助手地址栏输入密码、令牌、Cookie 或 API 密钥。
+• 仅通过官方查询读取额度，不上传对话、项目文件、原始日志和账号凭证。
+• 需要 .NET Framework 4.8。内嵌模式还需要 Microsoft Edge WebView2 运行时。
+• 找不到客户端时，请安装最新版命令行工具并重启助手，确认命令在终端可用。
+• 确认选择的是个人订阅账号。使用 API 密钥登录时可能无法获取订阅额度。
+• 删除本机配置前，先取消随 Windows 启动，断开连接并退出。配置目录为 %LOCALAPPDATA%\QuotaFlowSync。
+• 此程序未使用商业代码签名。可在 GitHub Release 页面查看源码和校验文件。

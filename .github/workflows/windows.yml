@@ -1,0 +1,80 @@
+name: Windows sync assistant
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Test protocol, parsers and privacy
+        run: |
+          dotnet restore desktop/Tests --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project desktop/Tests -c Release --no-restore
+      - name: Build Windows x64 package
+        run: |
+          dotnet restore desktop/Windows --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build desktop/Windows -c Release --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $out = 'desktop/Windows/bin/Release/net48'
+          $packages = (Get-Content desktop/Windows/obj/project.assets.json -Raw | ConvertFrom-Json).packageFolders.PSObject.Properties.Name | Select-Object -First 1
+          $wv = "$packages/microsoft.web.webview2/1.0.4191.47"
+          Copy-Item "$wv/LICENSE.txt" "$out/WebView2-LICENSE.txt"
+          Copy-Item "$wv/NOTICE.txt" "$out/WebView2-NOTICE.txt"
+          Copy-Item "$packages/newtonsoft.json/13.0.4/LICENSE.md" "$out/Json.NET-LICENSE.md"
+          Copy-Item "desktop/使用说明.txt" "$out/使用说明.txt"
+          Copy-Item "$out/runtimes/win-x64/native/WebView2Loader.dll" $out
+          $file = 'QuotaFlow-Windows-x64.zip'
+          Compress-Archive -Path "$out/*" -DestinationPath $file
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
+          Set-Content "$file.sha256" "$hash  $file" -Encoding ascii
+          Write-Host "SHA256 $hash"
+      - name: Test extracted executable and local browser transport
+        run: |
+          Expand-Archive QuotaFlow-Windows-x64.zip -DestinationPath "$env:RUNNER_TEMP/assistant"
+          $proc = Start-Process "$env:RUNNER_TEMP/assistant/QuotaFlowSync.exe" -ArgumentList '--self-test' -PassThru
+          if (-not $proc.WaitForExit(45000)) { $proc.Kill(); throw 'Self test timed out' }
+          if ($proc.ExitCode -ne 0) { throw "Self test exit code $($proc.ExitCode)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant
+          path: QuotaFlow-Windows-x64.zip*
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assistant
+      - name: Publish the verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c QuotaFlow-Windows-x64.zip.sha256
+          tag="windows-${GITHUB_SHA:0:10}"
+          if gh release view "$tag" > /dev/null 2>&1; then exit 0; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "QuotaFlow · Windows 同步助手 (${GITHUB_SHA:0:7})" \
+            --notes 'Windows 10 / 11 x64。完整解压 ZIP，运行 QuotaFlowSync.exe，按私密版「设置 → 自动同步」中的步骤连接。需要登录 Codex 和 Antigravity 的官方客户端。未进行商业代码签名，附 SHA-256 校验文件。' \
+            QuotaFlow-Windows-x64.zip QuotaFlow-Windows-x64.zip.sha256

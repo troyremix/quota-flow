@@ -1,0 +1,270 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Newtonsoft.Json;
+
+namespace QuotaFlow
+{
+    internal static class Program
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if(Array.IndexOf(args,"--self-test")>=0)return Smoke.Run();
+            using(var instance = new Mutex(true,@"Local\QuotaFlowSync-3EC6C339",out bool owner))
+            {
+                if(!owner)
+                {
+                    MessageBox.Show("同步助手已在运行。请在任务栏右下角的系统托盘中单击 QuotaFlow。","QuotaFlow");
+                    return 0;
+                }
+                try
+                {
+                    using(var window = new Dashboard(Array.IndexOf(args,"--tray")>=0))
+                        Application.Run(window);
+                    return 0;
+                }
+                catch
+                {
+                    MessageBox.Show("无法启动助手。请先完整解压下载包，并确认可以写入本机应用数据文件夹。","QuotaFlow");
+                    return 1;
+                }
+            }
+        }
+    }
+
+    internal sealed partial class Dashboard : Form
+    {
+        const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName="QuotaFlowSync";
+        static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuotaFlowSync");
+        readonly string addressFile=Path.Combine(Folder,"site.txt");
+        readonly string device;
+        readonly object readLock = new object();
+        readonly Stopwatch time = Stopwatch.StartNew();
+        long previous = -15000;
+        bool busy,ready,quitting,disposed;
+        string origin;
+        WebView2 web;
+        LocalBridge bridge;
+        readonly System.Windows.Forms.Timer pulse=new System.Windows.Forms.Timer{ Interval=10000 };
+        readonly NotifyIcon tray=new NotifyIcon();
+        readonly Panel body=new Panel{Dock=DockStyle.Fill};
+        readonly Label locationBar=new Label{AutoEllipsis=true,Dock=DockStyle.Top,Height=28,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(12,0,8,0),ForeColor=Color.FromArgb(60,83,118),BackColor=Color.White};
+        readonly FlowLayoutPanel toolbar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=58,Padding=new Padding(9,8,0,0),BackColor=Color.White,WrapContents=false};
+
+        public Dashboard(bool minimize)
+        {
+            Directory.CreateDirectory(Folder);
+            var idFile=Path.Combine(Folder,"device.txt");
+            if(!File.Exists(idFile)||!Guid.TryParseExact(File.ReadAllText(idFile).Trim(),"N",out var id))
+            {
+                id=Guid.NewGuid();
+                File.WriteAllText(idFile,id.ToString("N"));
+            }
+            device=id.ToString("N");
+            if(File.Exists(addressFile))origin=QuotaFlow.Location.Validate(File.ReadAllText(addressFile));
+            Text="QuotaFlow  ·  Windows 同步助手";
+            Font=new Font("Microsoft YaHei UI",10F);
+            AutoScaleMode=AutoScaleMode.Dpi;
+            AutoScaleDimensions=new SizeF(96,96);
+            BackColor=Color.FromArgb(244,247,253);
+            ForeColor=Color.FromArgb(20,37,66);
+            StartPosition=FormStartPosition.CenterScreen;
+            ClientSize=new Size(590,655);
+            MinimumSize=new Size(535,520);
+            Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            Controls.AddRange(new Control[]{body,locationBar,toolbar});
+            ConfigureTray();
+            pulse.Tick+=(_,e)=>SendTick();
+            Shown+=async (_,e)=>{
+                if(origin==null){Setup();return;}
+                if(minimize)Hide();
+                await Connect();
+            };
+            FormClosing+=(_,e)=>{
+                if(!quitting && e.CloseReason==CloseReason.UserClosing)
+                {
+                    e.Cancel=true;
+                    Hide();
+                    tray.ShowBalloonTip(2500,"QuotaFlow 仍在运行","单击托盘图标查看额度。右键可退出同步助手。",ToolTipIcon.Info);
+                }
+            };
+            Resize+=(_,e)=>{if(WindowState==FormWindowState.Minimized)Hide();};
+        }
+
+        void ConfigureTray()
+        {
+            tray.Icon=Icon;
+            tray.Text="QuotaFlow · 同步助手";
+            tray.ContextMenuStrip=new ContextMenuStrip();
+            tray.ContextMenuStrip.Items.Add("打开同步助手",null,(_,e)=>RestoreWindow());
+            tray.ContextMenuStrip.Items.Add("退出助手",null,(_,e)=>{quitting=true;Close();});
+            tray.MouseClick+=(_,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
+            tray.Visible=true;
+        }
+
+        void RestoreWindow()
+        {
+            Show();
+            WindowState=FormWindowState.Normal;
+            Activate();
+            SendTick();
+        }
+
+        void StopClient()
+        {
+            ready=false;
+            pulse.Stop();
+            bridge?.Dispose();
+            bridge=null;
+            web?.Dispose();
+            web=null;
+            while(body.Controls.Count>0)body.Controls[0].Dispose();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if(disposing&&!disposed)
+            {
+                disposed=true;
+                StopClient();
+                pulse.Dispose();
+                tray.Visible=false;
+                tray.ContextMenuStrip?.Dispose();
+                tray.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        async Task<object> Collect()
+        {
+            lock(readLock)
+            {
+                if(disposed||busy||time.ElapsedMilliseconds-previous<13500)return null;
+                previous=time.ElapsedMilliseconds;
+                busy=true;
+            }
+            try
+            {
+                var codex=Task.Run(()=>Sample(true));
+                var gemini=Task.Run(()=>Sample(false));
+                await Task.WhenAll(codex,gemini).ConfigureAwait(false);
+                return new {type="result",device,report=new {codex=codex.Result,gemini=gemini.Result}};
+            }
+            finally{lock(readLock){busy=false;}}
+        }
+        static async Task<Reading> Sample(bool codex)
+        {
+            try {return await Collector.Read(QuotaFlow.Location.Resolve(codex),codex).ConfigureAwait(false);}
+            catch{return Reading.Error("failed");}
+        }
+
+        internal static bool Trusted(string source,string origin)
+        {
+            return !string.IsNullOrEmpty(origin) && string.Equals(source,origin+"/desktop",StringComparison.Ordinal);
+        }
+        bool IsCurrent(WebView2 view)
+        {
+            return view!=null && web==view && !disposed && !view.IsDisposed && view.CoreWebView2!=null &&
+                Trusted(view.CoreWebView2.Source,origin);
+        }
+        void SendTick()
+        {
+            try
+            {
+                if(ready&&IsCurrent(web))
+                    web.CoreWebView2.PostWebMessageAsJson(JsonConvert.SerializeObject(new {type="tick",device}));
+            }
+            catch{ready=false;}
+        }
+        async Task Receive(WebView2 view,CoreWebView2WebMessageReceivedEventArgs args)
+        {
+            try
+            {
+                if(!IsCurrent(view)||!Trusted(args.Source,origin))return;
+                var command=args.TryGetWebMessageAsString();
+                if(command=="ready"){ready=true;SendTick();return;}
+                if(command!="collect"||!ready)return;
+                var result=await Collect();
+                if(result!=null&&ready&&IsCurrent(view))
+                    view.CoreWebView2.PostWebMessageAsJson(JsonConvert.SerializeObject(result));
+            }
+            catch{ /* A closed or navigating view has no recipient. */ }
+        }
+
+        async Task Connect()
+        {
+            StopClient();
+            SetControls();
+            Message("正在连接私密版…","首次启动可能需要几秒钟。");
+            var view=new WebView2{Dock=DockStyle.Fill};
+            web=view;
+            try
+            {
+                var environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Folder,"Browser"));
+                if(disposed||view!=web)return;
+                body.Controls.Add(view);
+                view.BringToFront();
+                await view.EnsureCoreWebView2Async(environment);
+                if(disposed||view!=web)return;
+                var core=view.CoreWebView2;
+                core.Settings.AreHostObjectsAllowed=false;
+                core.Settings.IsPasswordAutosaveEnabled=false;
+                core.Settings.IsGeneralAutofillEnabled=false;
+                core.Settings.AreDevToolsEnabled=false;
+                core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+                core.NavigationStarting+=(_,e)=>{
+                    ready=false;
+                    if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var url)||url.Scheme!="https"||!url.IsDefaultPort||!String.IsNullOrEmpty(url.UserInfo))
+                    {e.Cancel=true;return;}
+                    locationBar.Text="安全连接    "+url.GetLeftPart(UriPartial.Authority);
+                };
+                core.NavigationCompleted+=(_,e)=>{
+                    if(disposed||web!=view)return;
+                    if(!e.IsSuccess){locationBar.Text="加载失败。请检查网络，或使用下方的「浏览器连接」。";return;}
+                    if(Uri.TryCreate(core.Source,UriKind.Absolute,out var url) && url.GetLeftPart(UriPartial.Authority)==origin && url.AbsolutePath=="/")
+                        core.Navigate(origin+"/desktop");
+                };
+                core.WebMessageReceived+=async (_,e)=>await Receive(view,e);
+                pulse.Start();
+                core.Navigate(origin+"/desktop");
+            }
+            catch
+            {
+                if(disposed||web!=view)return;
+                StopClient();
+                Message("无法打开内嵌登录页","请点下方「浏览器连接」。也可以安装或更新 Microsoft Edge WebView2 运行时，再点「重新登录」。");
+            }
+        }
+
+        void UseBrowser()
+        {
+            try
+            {
+                if(bridge==null)
+                {
+                    var candidate=new LocalBridge(origin,device,Collect);
+                    StopClient();
+                    bridge=candidate;
+                    locationBar.Text="系统浏览器模式    "+origin;
+                    Message("请在浏览器里完成连接","请在系统浏览器登录和手机相同的账号，允许访问本机网络，然后选择「连接这台电脑」。\n\n若登录后没有出现连接按钮，请再点一次下方的「浏览器连接」。\n\n同步期间请保持助手和该标签页打开。浏览器休眠可能会延迟刷新。点「重新登录」可切回内嵌模式。");
+                }
+                Process.Start(new ProcessStartInfo(bridge.Address){UseShellExecute=true});
+            }
+            catch
+            {
+                MessageBox.Show("无法打开浏览器或连接本机回环地址。请检查默认浏览器，或点击「重新登录」使用内嵌模式。",Text);
+            }
+        }
+    }
+}
