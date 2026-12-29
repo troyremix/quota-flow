@@ -1,8 +1,8 @@
 /* Build-time substitutions intentionally restrict cache writes to this app. */
 const ROOT=new URL(self.registration.scope)
 const PREFIX='quotaflow:'+ROOT.pathname+':'
-const CACHE=PREFIX+'26ac3ac1a4ca5788'
-const SHELL=["assets/index-BI7LUjkq.js","assets/index-cKofMd1f.css","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/react-Cb4AM5Ez.js","assets/schema-CuC_3cpb.js","assets/sky-BUrWFE8f.webp","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
+const CACHE=PREFIX+'ff8253717158b73a'
+const SHELL=["assets/index-BeJ3eeGV.js","assets/index-aPEhitfh.css","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/react-Cb4AM5Ez.js","assets/schema-00gbqNcS.js","assets/sky-BUrWFE8f.webp","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
 const INDEX=new URL('index.html',ROOT).href
 
 self.addEventListener('install',event=>{
