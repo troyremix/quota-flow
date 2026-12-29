@@ -125,6 +125,8 @@ test('pacing is per window, unit and actual time to reset',()=>{
   assert.equal(pace(getView({...q,used:40,next:now+2*HOUR},[]),now),'按剩余时间均分，每小时约 30 个百分点')
   assert.equal(pace(getView({...q,cap:300,unit:'条',used:150,next:now+72*HOUR},[]),now),'按剩余时间均分，每天约 50 条')
   assert.equal(pace(getView(q,[]),now),'重置前还可用 76%')
+  assert.equal(pace(getView({...q,unit:'次',used:95,next:now+2*HOUR},[]),now),'按剩余时间均分，每小时约 2–3 次')
+  assert.equal(pace(getView({...q,unit:'条',used:98,next:now+96*HOUR},[]),now),'按剩余时间均分，约每 2 天可用 1 条')
   assert.equal(pace(getView({...q,next:null},[]),now),'')
   assert.equal(pace(getView({...q,used:100},[]),now),'')
 })

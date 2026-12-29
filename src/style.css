@@ -157,7 +157,7 @@ main.frame{padding-bottom:64px}
 .meter-inner{display:flex;align-items:center;gap:12px;width:100%}
 .meter-inner b{font-size:.92rem;min-width:40px;letter-spacing:-.015em;font-weight:570;color:#344059;font-variant-numeric:tabular-nums}
 .meter-inner i,.countdown i{display:none}
-.meter small{margin-top:4px}
+.meter small{margin-top:4px;max-width:100%}
 .countdown{display:flex;flex-direction:column;gap:3px;font-variant-numeric:tabular-nums}
 .countdown b{font-size:.92rem;font-weight:550;color:#26314a}
 .soon b{color:#e4712a}

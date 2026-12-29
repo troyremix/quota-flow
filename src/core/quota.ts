@@ -135,8 +135,13 @@ export function pace(view:ReturnType<typeof getView>,now:number){
   if(hours<=1)return '重置前还可用 '+unitText(left,q.unit)
   const daily=hours>=24
   const rate=left/(daily?hours/24:hours)
-  const amount=rate<0.01?'不到 0.01':digit(Math.round(rate*100)/100)
-  return '按剩余时间均分，每'+(daily?'天':'小时')+'约 '+amount+' '+unit
+  const interval=daily?'天':'小时'
+  if(['次','条','tokens'].includes(unit) && Number.isInteger(left)){
+    if(rate<1)return '按剩余时间均分，约每 '+digit(Math.round(10/rate)/10)+' '+interval+'可用 1 '+unit
+    if(!Number.isInteger(rate))return '按剩余时间均分，每'+interval+'约 '+digit(Math.floor(rate))+'–'+digit(Math.ceil(rate))+' '+unit
+  }
+  const amount=rate<0.01?'不到 0.01':'约 '+digit(Math.round(rate*100)/100)
+  return '按剩余时间均分，每'+interval+amount+' '+unit
 }
 
 export function lastUpdate(q:Quota,sessions:Session[]){

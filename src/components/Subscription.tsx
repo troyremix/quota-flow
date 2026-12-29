@@ -108,7 +108,7 @@ export function SubscriptionDetail({sub}:{sub:Subscription}){
         return <section className="field-card quota-detail" key={q.id}>
           <div className="form-between"><h3>{q.title}</h3><strong>剩余 {displayPercent(v.remaining)}</strong></div>
           <Bar label={q.title+'已用'} value={v.ratio} color={catalog[sub.provider].color}/>
-          <div className="range-meta"><span>已用 {unitText(v.used,q.unit)}</span><span>上限 {unitText(q.cap,q.unit)}</span></div>
+          <div className="range-meta"><span>已用 {unitText(v.used,q.unit)}</span><span>{q.unit==='%'?'上限 100%':'剩余 '+unitText(v.left,q.unit)+' / '+unitText(q.cap,q.unit)}</span></div>
           <dl className="kv">
             <div><dt>重置周期</dt><dd>{scheduleName(q)}</dd></div>
             <div><dt>下次重置</dt><dd>{q.next===null?'未安排':dateStamp(q.next)+' · '+countdown(q.next,now,true)+'后'}</dd></div>

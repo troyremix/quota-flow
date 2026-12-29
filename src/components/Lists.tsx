@@ -47,6 +47,7 @@ function SubRow({view,full}:{view:View;full:boolean}){
   const timed=next!==null
   const soon=timed && next-now<=HOUR
   const percentage=displayPercent(v.ratio)
+  const balance=v.q.unit==='%'?displayPercent(v.remaining):digit(v.left)+(full?' / '+digit(v.q.cap):'')+' '+v.q.unit
   const title=sub.paused?'已暂停':timed?countdown(next,now):q.period==='once'?'待设置':'手动重置'
   const logoColor=catalog[sub.provider].color
   const more=(id:string)=>{
@@ -66,7 +67,8 @@ function SubRow({view,full}:{view:View;full:boolean}){
           <Bar value={v.ratio} color={logoColor} label={sub.name+' 已用'}/>
           <b className={v.ratio>=90?'red':''}><i>已用 </i>{percentage}</b>
         </span>
-        {full?<small>{digit(v.used)} / {digit(v.q.cap)} {v.q.unit} · {v.q.title}</small>:split&&<small>{v.q.title}已用</small>}
+        {full?<small>剩余 {balance} · {v.q.title}</small>
+          :(split||v.q.unit!=='%')&&<small>{split?v.q.title+' · ':''}剩余 {balance}</small>}
       </span>
       <span className={'countdown'+(soon&&!sub.paused?' soon':'')}>
         <b>{title}<i>{timed&&!sub.paused?'后重置':''}</i></b>
