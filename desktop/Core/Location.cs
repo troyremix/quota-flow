@@ -49,6 +49,25 @@ namespace QuotaFlow
             return File.Exists(path)?path:null;
         }
 
+        internal static string NpmAt(string root)
+        {
+            if(string.IsNullOrWhiteSpace(root)||!Path.IsPathRooted(root)||root.StartsWith(@"\\"))return null;
+            foreach(var target in new[]{new {arch="x64",vendor="x86_64-pc-windows-msvc"},new {arch="arm64",vendor="aarch64-pc-windows-msvc"}})
+            {
+                var package="codex-win32-"+target.arch;
+                var outer=Path.Combine(root,"node_modules","@openai");
+                var inner=Path.Combine(outer,"codex","node_modules","@openai");
+                foreach(var folder in new[]{Path.Combine(inner,package),Path.Combine(outer,package),Path.Combine(outer,"codex")})
+                {
+                    var vendor=Path.Combine(folder,"vendor",target.vendor);
+                    // Current npm builds use bin/. Older packages use codex/.
+                    var executable=Find(Path.Combine(vendor,"bin"),"codex.exe")??Find(Path.Combine(vendor,"codex"),"codex.exe");
+                    if(executable!=null)return executable;
+                }
+            }
+            return null;
+        }
+
         public static string Resolve(bool codex)
         {
             string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -82,11 +101,13 @@ namespace QuotaFlow
                     }
                     if(!codex)continue;
                     // npm wraps a platform-native binary; run it directly rather than invoking a shell.
-                    foreach(var package in new[]{@"node_modules\@openai\codex\node_modules\@openai\codex-win32-x64",
-                        @"node_modules\@openai\codex-win32-x64",@"node_modules\@openai\codex"})
+                    var cli=NpmAt(dir);
+                    if(cli!=null)return cli;
+                    if(string.Equals(Path.GetFileName(dir),".bin",StringComparison.OrdinalIgnoreCase))
                     {
-                        var cli=Find(Path.Combine(dir,package,@"vendor\x86_64-pc-windows-msvc\codex"),exe);
-                        if(cli!=null)return cli;
+                        var prefix=Directory.GetParent(dir)?.Parent?.FullName;
+                        var localPackage=NpmAt(prefix);
+                        if(localPackage!=null)return localPackage;
                     }
                 }catch{}
             }

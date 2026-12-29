@@ -26,6 +26,12 @@ jobs:
           dotnet restore desktop/Tests --locked-mode
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet run --project desktop/Tests -c Release --no-restore
+      - name: Check the official Codex npm package layout on Windows
+        run: |
+          $prefix = "$env:RUNNER_TEMP/official-codex"
+          npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund "@openai/codex@0.180.0"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project desktop/Tests -c Release --no-build -- --verify-codex-npm "$prefix"
       - name: Build Windows x64 package
         run: |
           dotnet restore desktop/Windows --locked-mode

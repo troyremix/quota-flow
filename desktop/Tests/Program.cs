@@ -33,6 +33,17 @@ internal class Program
             Console.WriteLine("""{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","remaining_fraction":0.47,"reset_time":"2030-01-01T00:00:00Z"}]}]}}}""");
             return 0;
         }
+        if(args.Length==2 && args[0]=="--verify-codex-npm")
+        {
+            var path=Location.NpmAt(args[1]);
+            Check(path!=null,"Found the official Windows CLI inside the installed npm package");
+            using var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path!,"--version"){
+                CreateNoWindow=true,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true
+            });
+            Check(process!=null&&process.WaitForExit(12000)&&process.ExitCode==0&&
+                process.StandardOutput.ReadToEnd().Contains("codex"),"Installed Codex binary starts and reports its version");
+            return 0;
+        }
         if(args.Length==2 && (args[0]=="--probe-codex"||args[0]=="--probe-agy"))
         {
             var result=await Collector.Read(args[1],args[0]=="--probe-codex");
@@ -75,6 +86,20 @@ internal class Program
         Check(Readings.Codex(Readings.Parse("""{"rateLimits":{"primary":{"usedPercent":109}}}""")).status=="unavailable","Reject out-of-range percentages");
         Check((await Collector.Read(null,true)).status=="missing","A missing CLI cannot report zero usage");
         Check(Location.Validate("https://example.chatgpt.site/desktop")==null&&Location.Validate("http://localhost/")==null,"Private site pin rejects foreign destinations");
+        var sampleRoot=System.IO.Directory.CreateTempSubdirectory("qf-npm-");
+        try
+        {
+            foreach(var item in new[]{("x86_64-pc-windows-msvc","bin","x64"),("x86_64-pc-windows-msvc","codex","x64"),("aarch64-pc-windows-msvc","bin","arm64")})
+            {
+                var folder=System.IO.Path.Combine(sampleRoot.FullName,"node_modules","@openai","codex","node_modules","@openai","codex-win32-"+item.Item3,"vendor",item.Item1,item.Item2);
+                System.IO.Directory.CreateDirectory(folder);
+                var binary=System.IO.Path.Combine(folder,"codex.exe");
+                System.IO.File.WriteAllText(binary,"test fixture");
+                Check(Location.NpmAt(sampleRoot.FullName)==binary,"Find npm "+item.Item3+" "+item.Item2+" layout");
+                System.IO.File.Delete(binary);
+            }
+        }
+        finally{sampleRoot.Delete(true);}
         if(System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath)=="QuotaFlowTests")
         {
             var a=Collector.Read(Environment.ProcessPath,true,8000);
