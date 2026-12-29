@@ -57,7 +57,7 @@ export function SubscriptionEditor({existing}:{existing?:Subscription}){
       </div>
       <div className="pair"><label>订阅名称<input value={draft.name} onChange={e=>set({...draft,name:e.target.value})} maxLength={64} placeholder="AI 服务名称"/></label>
         <label>套餐名称<input placeholder="选填" value={draft.plan} onChange={e=>set({...draft,plan:e.target.value})} maxLength={64}/></label></div>
-      <details className="price-fields" open={draft.price!==null||undefined}>
+      <details className="price-fields" open={existing?.price!=null||undefined}>
         <summary>订阅费用 <small>选填</small></summary>
         <div className="trio">
           <NumberBox label="订阅费用" value={draft.price} max={1e8} onChange={price=>set({...draft,price})} placeholder="金额"/>
@@ -68,7 +68,7 @@ export function SubscriptionEditor({existing}:{existing?:Subscription}){
       <div><div className="form-between"><h3>额度与重置</h3>
         {draft.quotas.length<12&&<button className="text-btn" onClick={()=>set({...draft,quotas:[...draft.quotas,makeQuota('week',Date.now(),'新增额度')]})}><Plus size={16}/>添加额度</button>}
       </div>
-      <p className="hint">请按官方页面填写实际额度。重置时间以当前设备时区显示。</p></div>
+      <p className="hint">按平台显示的用量填写，时间使用本机时区。</p></div>
       {draft.quotas.map((q,index)=><QuotaFields key={q.id} q={q} set={edit} index={index} remove={draft.quotas.length>1?()=>set({...draft,quotas:draft.quotas.filter(w=>w.id!==q.id)}):undefined}/>)}
     </div>
   </Sheet>

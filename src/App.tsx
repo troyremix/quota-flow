@@ -41,7 +41,7 @@ function Navigation(){
         </button>
         <button className="icon-btn settings" title="设置" aria-label="设置" onClick={()=>open({type:'settings'})}><Settings size={21}/></button>
         <span className="sep"/>
-        <button className="profile" onClick={()=>open({type:'workspaces'})} title="切换空间">
+        <button className="profile" aria-label={space==='demo'?'示例空间':'我的空间'} onClick={()=>open({type:'workspaces'})} title="切换空间">
           <span className="avatar"><img src={avatar} alt=""/>{alert&&<i/>}</span>
           <span>{space==='demo'?'示例空间':'我的空间'}</span><ChevronDown size={15}/>
         </button>

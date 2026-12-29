@@ -36,7 +36,7 @@ function Advice(){
     <span className="advice-head"><Sparkles size={20} fill="currentColor" strokeWidth={1.45}/>使用建议<ChevronRight size={18}/></span>
     <span className="advice-body">
       {v?old?<>先更新 <strong>{v.sub.name}</strong> 的用量。上次校准已超过一天。</>:<>
-        建议优先使用 <strong>{v.sub.name}</strong>，{multi?q.title:''}还剩 <strong>{displayPercent(v.nearest.remaining)}</strong>{soon?'，将在 ': '。'}{soon&&<><strong>{countdown(soon,now)}</strong>后重置。</>}
+        优先使用 <strong>{v.sub.name}</strong>，{multi?q.title:''}还剩 <strong>{displayPercent(v.nearest.remaining)}</strong>{soon?'，将在 ': '。'}{soon&&<><strong>{countdown(soon,now)}后</strong>重置。</>}
         {multi&&<>另有一项额度仅剩 {displayPercent(v.remaining)}。</>}
       </>:stats.active.length?'当前可用额度已用尽，点此查看下一次重置。':space==='personal'?'添加订阅后，这里会提示你哪些额度即将重置。':'还没有追踪中的订阅，点击添加。'}
     </span>

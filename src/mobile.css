@@ -55,8 +55,11 @@
   .topbar-in{gap:4vw}
   .head-tools{gap:1px}
   .profile{margin-left:10px}
-  .sep,.profile>span:not(.avatar),.profile>.lucide{display:none}
-  .desktop-nav{gap:2.4vw}
+  .sep{display:none}
+  .profile{gap:6px;font-size:.82rem}
+  .profile .avatar,.profile .avatar img{width:30px}
+  .profile>.lucide{width:14px}
+  .desktop-nav{gap:1.95vw}
   .desktop-nav .nav-item{gap:5px;font-size:.93rem;padding:0 3px}
   .sub-grid{grid-template-columns:1.3fr 1.3fr .88fr .53fr 27px;column-gap:20px}
   .sub-row .logo{max-width:40px;max-height:40px}
@@ -84,7 +87,7 @@
   .head-tools .icon-btn{min-width:34px;width:34px;height:42px}
   .head-tools .icon-btn svg{width:20px}
   .bell i{top:8px;right:5px}
-  .bottom-nav{position:fixed;display:flex;align-items:center;justify-content:space-evenly;z-index:10;left:0;bottom:0;width:100%;height:calc(65px + env(safe-area-inset-bottom));padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));background:#ffffffed;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid #e2e7f0;box-shadow:0 -3px 20px #192b4c06}
+  .bottom-nav{position:fixed;display:flex;align-items:center;justify-content:space-evenly;z-index:10;left:0;bottom:0;width:100%;height:calc(65px + env(safe-area-inset-bottom));padding:0 max(8px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px,env(safe-area-inset-left));background:#fffffff9;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid #e2e7f0;box-shadow:0 -3px 20px #192b4c06}
   .bottom-nav .nav-item{flex:1;flex-direction:column;height:100%;font-size:.765rem;gap:3px;color:#677690}
   .bottom-nav .nav-item svg{width:22px;height:22px}
   .bottom-nav .nav-item.active{color:var(--blue)}
@@ -228,8 +231,10 @@
   .profile{gap:3px}
   .brand{font-size:1.15rem}
   .topbar-in{gap:2px}
-  .hero-stats button{min-width:68px}.hero-stats button+button{min-width:80px;padding-left:10px}
-  .summary{padding:17px;height:164px;background-position:69% center}
+  .hero-stats button{min-width:63px}.hero-stats button+button{min-width:74px;padding-left:10px}
+  .summary{padding:16px;height:159px;background-position:70% center}
+  .hero-stats button:nth-child(3) span{font-size:0}
+  .hero-stats button:nth-child(3) span:after{content:"进行中";font-size:.795rem}
   .hero-number{font-size:2.63rem}
   .card-title h2{font-size:1rem}
   .page-heading h1{font-size:1.27rem}
@@ -256,4 +261,21 @@
   .sheet-inner{max-height:96dvh}
   .sheet-head{padding-block:9px;min-height:48px}
   .sheet-foot{padding-block:10px}
+}
+@media(max-width:740px) and (max-height:730px){
+  :root{--gap:12px}
+  .topbar-in{height:54px}
+  .page-heading{padding:15px 0 13px}
+  .summary{height:154px;padding:15px 19px}
+  .hero-number{font-size:2.68rem}
+  .advice{padding-block:10px}
+  .quota-table .card-title{padding-block:12px}
+  .sub-body,.full .sub-body{padding-block:12px;row-gap:8px}
+  .sub-row .menu{top:31px}
+}
+@media(max-width:935px) and (min-width:741px){
+  .topbar-in{gap:3vw}
+  .desktop-nav .nav-item{padding-inline:1px}
+  .head-tools .icon-btn{min-width:34px;width:34px}
+  .profile{margin-left:6px}
 }

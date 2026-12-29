@@ -120,7 +120,7 @@ function Guide({title,children}:{title:string;children:ReactNode}){
 }
 
 export function Auxiliary({type}:{type:Modal['type']}){
-  const {data,space,open,select,stats,status}=useApp()
+  const {data,myData,space,open,select,stats,status}=useApp()
   switch(type){
     case 'install':return <Guide title="添加到主屏幕">
       <h3><Smartphone size={20}/>iPhone 和 iPad</h3>
@@ -154,7 +154,7 @@ export function Auxiliary({type}:{type:Modal['type']}){
         <Line icon={Sparkles} title="示例空间" detail="独立的演示数据，可试用所有操作" selected={space==='demo'} click={()=>select('demo')}/>
         <Line icon={Settings2} title="设置与备份" click={()=>open({type:'settings'})}/>
       </div>
-      {space==='demo'&&<button className="btn primary block" onClick={()=>open({type:'subscription'})}><Plus size={18}/>添加我的第一个订阅</button>}
+      {space==='demo'&&<button className="btn primary block" onClick={()=>open({type:'subscription'})}><Plus size={18}/>{myData.subs.length?'添加到我的空间':'添加我的第一个订阅'}</button>}
     </div></Sheet>
     case 'notifications':return <Resets alerts/>
     case 'stats':return <Resets alerts={false}/>
