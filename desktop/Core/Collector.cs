@@ -28,15 +28,24 @@ namespace QuotaFlow
                 try
                 {
                     process.Start();
-                    process.ErrorDataReceived += (_,e) => { }; // Drain without storing CLI diagnostics.
-                    process.BeginErrorReadLine();
+                    var diagnostics=ReadDiagnostics(process);
                     var operation = codex ? Codex(process) : Antigravity(process);
                     if (await Task.WhenAny(operation, Task.Delay(timeoutMs)).ConfigureAwait(false) != operation)
                     {
                         _ = operation.ContinueWith(t => { var ignored=t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
                         return Reading.Error("timeout");
                     }
-                    return await operation.ConfigureAwait(false);
+                    var result=await operation.ConfigureAwait(false);
+                    if(result.status=="failed"||result.status=="unavailable")
+                    {
+                        try{process.StandardInput.Close();}catch{}
+                        if(await Task.WhenAny(diagnostics,Task.Delay(700)).ConfigureAwait(false)==diagnostics)
+                        {
+                            var status=await diagnostics.ConfigureAwait(false);
+                            if(status!=null)return Reading.Error(status);
+                        }
+                    }
+                    return result;
                 }
                 catch (JsonException) { return Reading.Error("format"); }
                 catch (Exception) { return Reading.Error("failed"); }
@@ -46,6 +55,24 @@ namespace QuotaFlow
                     try { if (!process.WaitForExit(750)) process.Kill(); } catch {}
                 }
             }
+        }
+
+        // The CLI can fail with empty stdout (e.g. agy before signing in).
+        // Keep only a fixed status code, never log or send the original line.
+        static async Task<string> ReadDiagnostics(Process p)
+        {
+            string code=null;
+            try
+            {
+                while(true)
+                {
+                    var line=await p.StandardError.ReadLineAsync().ConfigureAwait(false);
+                    if(line==null)break;
+                    if(code==null)code=Readings.Diagnostic(line);
+                }
+            }
+            catch{}
+            return code;
         }
 
         static async Task<JObject> Response(Process p, int id)
@@ -68,7 +95,7 @@ namespace QuotaFlow
             // The official app-server protocol only. Never start a thread or a model turn.
             var input = p.StandardInput;
             input.AutoFlush = true;
-            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"1.0.0\"}}}").ConfigureAwait(false);
+            await input.WriteLineAsync("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"quotaflow_sync\",\"title\":\"QuotaFlow Sync\",\"version\":\"1.0.2\"}}}").ConfigureAwait(false);
             var init = await Response(p,1).ConfigureAwait(false);
             if (init?["result"] == null) return Reading.Error("failed");
             await input.WriteLineAsync("{\"method\":\"initialized\"}").ConfigureAwait(false);
@@ -76,10 +103,7 @@ namespace QuotaFlow
             var response=await Response(p,2).ConfigureAwait(false);
             if (response?["error"] is JObject error)
             {
-                var msg=((string)error["message"]??"").ToLowerInvariant();
-                if (msg.Contains("auth") || msg.Contains("login") || msg.Contains("sign in") || msg.Contains("chatgpt account") || msg.Contains("401"))
-                    return Reading.Error("login");
-                return Reading.Error(msg.Contains("429")?"busy":"failed");
+                return Reading.Error(Readings.Diagnostic((string)error["message"])??"failed");
             }
             return Readings.Codex(response?["result"] as JObject);
         }

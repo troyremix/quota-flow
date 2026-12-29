@@ -29,8 +29,19 @@ internal class Program
         }
         if(args.SequenceEqual(new[]{"usage","--json"}))
         {
+            if(Environment.GetEnvironmentVariable("QF_TEST_AGY_SIGNED_OUT")=="test")
+            {
+                Console.Error.WriteLine("Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.");
+                return 1;
+            }
             Console.Error.WriteLine("status not intended for quota output");
             Console.WriteLine("""{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","remaining_fraction":0.47,"reset_time":"2030-01-01T00:00:00Z"}]}]}}}""");
+            return 0;
+        }
+        if(args.Length==2 && args[0]=="--verify-agy")
+        {
+            var agy=await Collector.Read(args[1],false);
+            Check(agy.status=="login"&&agy.windows.Length==0,"Official Antigravity CLI requires login in an empty Windows profile ("+agy.status+")");
             return 0;
         }
         if(args.Length==2 && args[0]=="--verify-codex-npm")
@@ -42,6 +53,8 @@ internal class Program
             });
             Check(process!=null&&process.WaitForExit(12000)&&process.ExitCode==0&&
                 process.StandardOutput.ReadToEnd().Contains("codex"),"Installed Codex binary starts and reports its version");
+            var installed=await Collector.Read(path,true);
+            Check(installed.status=="login"&&installed.windows.Length==0,"Official Codex app-server requires login in an empty Windows profile ("+installed.status+")");
             return 0;
         }
         if(args.Length==2 && (args[0]=="--probe-codex"||args[0]=="--probe-agy"))
@@ -107,6 +120,16 @@ internal class Program
             await Task.WhenAll(a,b);
             Check(a.Result.windows.Single().left==69,"Codex stdio request sequence");
             Check(b.Result.windows.Single().left==47,"Antigravity usage command, ignore diagnostics");
+            Environment.SetEnvironmentVariable("QF_TEST_AGY_SIGNED_OUT","test");
+            try
+            {
+                var noAuth=await Collector.Read(Environment.ProcessPath,false,8000);
+                Check(noAuth.status=="login"&&noAuth.windows.Length==0,"A signed out Antigravity CLI returns only stderr");
+                Check(!JsonConvert.SerializeObject(noAuth).Contains("sign in"),"Diagnostics stay local");
+            }
+            finally{Environment.SetEnvironmentVariable("QF_TEST_AGY_SIGNED_OUT",null);}
+            Check(Readings.Diagnostic("Error: unknown command usage")=="format","Old CLI diagnostic");
+            Check(Readings.Diagnostic("429 too many requests")=="busy","Back-end throttling diagnostic");
         }
         return 0;
     }

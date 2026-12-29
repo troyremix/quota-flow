@@ -81,6 +81,19 @@ namespace QuotaFlow
 
         static double Pct(double n) => Math.Round(n, 4, MidpointRounding.AwayFromZero);
 
+        internal static string Diagnostic(string message)
+        {
+            if(string.IsNullOrWhiteSpace(message))return null;
+            var value=message.ToLowerInvariant();
+            if(value.Contains("429")||value.Contains("too many requests")||value.Contains("rate limit exceeded"))return "busy";
+            if(value.Contains("unknown command")||value.Contains("unknown flag")||value.Contains("unrecognized subcommand")||
+                value.Contains("unexpected argument")||value.Contains("unknown option"))return "format";
+            if(value.Contains("sign in")||value.Contains("signed in")||value.Contains("log in")||value.Contains("login")||
+                value.Contains("unauthorized")||value.Contains("authentication")||value.Contains("unauthenticated")||
+                value.Contains("requires auth")||value.Contains("chatgpt account")||value.Contains("401"))return "login";
+            return null;
+        }
+
         public static Reading Codex(JObject result)
         {
             if (result == null) return Reading.Error("unavailable");
@@ -142,7 +155,7 @@ namespace QuotaFlow
             if (result == null) return Reading.Error("unavailable");
             var status = ((string)result["status"] ?? "").ToLowerInvariant();
             if (status != "" && status != "success" && status != "ok")
-                return Reading.Error("login");
+                return Reading.Error(Diagnostic(result["error"]?.ToString())??Diagnostic((string)result["message"])??"failed");
             var cmd = result["command"] as JObject;
             if (cmd != null && (string)cmd["name"] != "usage") return Reading.Error("unavailable");
             var data = (cmd?["data"] as JObject) ?? (result["data"] as JObject) ?? result;

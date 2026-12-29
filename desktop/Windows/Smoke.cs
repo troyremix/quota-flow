@@ -17,8 +17,8 @@ namespace QuotaFlow
             try
             {
                 const string origin="https://example.test";
-                if(!Dashboard.Trusted(origin+"/desktop",origin)||Dashboard.Trusted(origin+"/desktop/other",origin)||
-                    Dashboard.Trusted("https://different.test/desktop",origin)||Location.Validate(origin)!=null)return 1;
+                if(!WebChannel.Trusted(origin+"/desktop",origin)||WebChannel.Trusted(origin+"/desktop/other",origin)||
+                    WebChannel.Trusted("https://different.test/desktop",origin)||Location.Validate(origin)!=null)return 1;
                 using(var form=new Form())
                 using(var view=new WebView2())
                 {

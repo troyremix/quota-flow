@@ -13,6 +13,13 @@
 
 [下载 Windows x64 助手](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlow-Windows-x64.zip) · [源码](desktop/) · [软件包与校验文件](https://github.com/troyremix/quota-flow/releases/latest)
 
+<p align="center">
+  <img src="docs/live.png" alt="iPhone 的自动同步总览，使用测试数据" width="33%">
+  <img src="docs/windows.png" alt="电脑已连接到私密空间，使用测试数据" width="52%">
+</p>
+
+上图为测试读数。首次打开私密版会显示连接引导，收到真实数据后才显示额度。
+
 这项功能需要配套的私密版和一台已登录的 Windows 10 或 11 电脑。公共 GitHub Pages 只处理本机数据。公开下载包不包含私密版地址或登录凭证。
 
 1. 用个人订阅账号登录官方 [Codex CLI](https://developers.openai.com/codex/cli/) 和 [Antigravity CLI](https://antigravity.google/docs/getting-started/)。若尚未登录，请在 Windows 终端分别执行 `codex login`、`agy login`。Codex 选择 ChatGPT 登录。Antigravity 选择个人 Google 账号。API 密钥不能提供个人订阅额度。
@@ -62,7 +69,7 @@ npm run test:browser
 
 `npm run verify` 包含单元测试、TypeScript 检查、Vite 构建和 PWA 资源校验。浏览器测试使用生产包和仓库子路径，覆盖移动 WebKit、平板、桌面 Chromium、数据持久化与离线重新打开。
 
-Windows 助手的协议和隐私测试使用 .NET 8 SDK，可运行 `dotnet run --project desktop/Tests -c Release`。Windows 工作流还会编译 .NET Framework 4.8 版并解压运行自检。自行部署时，应将 `desktop/Core/Location.cs` 中的站点指纹改为目标 HTTPS 源地址（不带路径或末尾斜杠）的 SHA-256，再自行构建。
+Windows 助手的协议和隐私测试使用 .NET 8 SDK，可运行 `dotnet run --project desktop/Tests -c Release`。Windows 工作流还会检查未登录的官方 CLI、隐藏窗口后的 WebView2 通信，编译 .NET Framework 4.8 版并解压运行自检。自行部署时，应将 `desktop/Core/Location.cs` 中的站点指纹改为目标 HTTPS 源地址（不带路径或末尾斜杠）的 SHA-256，再自行构建。
 
 ## 自动发布
 

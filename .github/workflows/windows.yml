@@ -31,7 +31,36 @@ jobs:
           $prefix = "$env:RUNNER_TEMP/official-codex"
           npm install --global --prefix "$prefix" --ignore-scripts --no-audit --no-fund "@openai/codex@0.180.0"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:CODEX_HOME = "$env:RUNNER_TEMP/empty-codex"
+          New-Item -ItemType Directory -Path $env:CODEX_HOME | Out-Null
           dotnet run --project desktop/Tests -c Release --no-build -- --verify-codex-npm "$prefix"
+      - name: Check an unauthenticated official Antigravity CLI
+        run: |
+          # Fixed release and hash from Google's official Windows manifest.
+          $url = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/windows-x64/cli_windows_x64.exe'
+          $expected = '4d119ea447aa8a49693c73126df61e3b33bd99b55c0535f745818f50e9e956ea3e2d9e2f730e9194c25a78892401715ba82d3c52bf13b13f9a0a341fc67e7eb3'
+          $agy = "$env:RUNNER_TEMP/agy.exe"
+          Invoke-WebRequest -Uri $url -OutFile $agy
+          if ((Get-FileHash $agy -Algorithm SHA512).Hash -ne $expected) { throw 'Unexpected CLI checksum' }
+          dotnet run --project desktop/Tests -c Release --no-build -- --verify-agy "$agy"
+      - name: Test the Windows WebView2 channel while the window is hidden
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application"
+          if (-not (Test-Path $runtime)) {
+            $installer = "$env:RUNNER_TEMP/EdgeWebView2Setup.exe"
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $signature = Get-AuthenticodeSignature $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+              throw 'Unexpected WebView2 installer signature'
+            }
+            $setup = Start-Process $installer -ArgumentList '/silent','/install' -PassThru -Wait
+            if ($setup.ExitCode -ne 0 -and -not (Test-Path $runtime)) { throw 'WebView2 runtime unavailable' }
+          }
+          dotnet restore desktop/BrowserTests --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build desktop/BrowserTests -c Release --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & 'desktop/BrowserTests/bin/Release/net48/TrayCheck.exe'
       - name: Build Windows x64 package
         run: |
           dotnet restore desktop/Windows --locked-mode

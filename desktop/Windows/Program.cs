@@ -8,7 +8,6 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using Newtonsoft.Json;
 
 namespace QuotaFlow
 {
@@ -52,7 +51,8 @@ namespace QuotaFlow
         readonly object readLock = new object();
         readonly Stopwatch time = Stopwatch.StartNew();
         long previous = -15000;
-        bool busy,ready,quitting,disposed;
+        bool busy,quitting,disposed;
+        WebChannel channel;
         string origin;
         WebView2 web;
         LocalBridge bridge;
@@ -73,7 +73,7 @@ namespace QuotaFlow
             }
             device=id.ToString("N");
             if(File.Exists(addressFile))origin=QuotaFlow.Location.Validate(File.ReadAllText(addressFile));
-            Text="QuotaFlow  ·  Windows 同步助手";
+            Text="QuotaFlow  ·  Windows 同步助手  "+Application.ProductVersion.Split('+')[0];
             Font=new Font("Microsoft YaHei UI",10F);
             AutoScaleMode=AutoScaleMode.Dpi;
             AutoScaleDimensions=new SizeF(96,96);
@@ -85,11 +85,13 @@ namespace QuotaFlow
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Controls.AddRange(new Control[]{body,locationBar,toolbar});
             ConfigureTray();
-            pulse.Tick+=(_,e)=>SendTick();
+            pulse.Tick+=(_,e)=>channel?.Pulse();
             Shown+=async (_,e)=>{
                 if(origin==null){Setup();return;}
-                if(minimize)Hide();
+                // WebView2 needs a created parent window, even on tray startup.
+                if(minimize)Opacity=0;
                 await Connect();
+                if(minimize&&!disposed){Hide();Opacity=1;}
             };
             FormClosing+=(_,e)=>{
                 if(!quitting && e.CloseReason==CloseReason.UserClosing)
@@ -118,13 +120,14 @@ namespace QuotaFlow
             Show();
             WindowState=FormWindowState.Normal;
             Activate();
-            SendTick();
+            channel?.Pulse();
         }
 
         void StopClient()
         {
-            ready=false;
             pulse.Stop();
+            channel?.Dispose();
+            channel=null;
             bridge?.Dispose();
             bridge=null;
             web?.Dispose();
@@ -163,43 +166,16 @@ namespace QuotaFlow
             }
             finally{lock(readLock){busy=false;}}
         }
-        static async Task<Reading> Sample(bool codex)
+        readonly string[] executables=new string[2];
+        async Task<Reading> Sample(bool codex)
         {
-            try {return await Collector.Read(QuotaFlow.Location.Resolve(codex),codex).ConfigureAwait(false);}
+            try
+            {
+                int index=codex?0:1;
+                if(!File.Exists(executables[index]))executables[index]=QuotaFlow.Location.Resolve(codex);
+                return await Collector.Read(executables[index],codex).ConfigureAwait(false);
+            }
             catch{return Reading.Error("failed");}
-        }
-
-        internal static bool Trusted(string source,string origin)
-        {
-            return !string.IsNullOrEmpty(origin) && string.Equals(source,origin+"/desktop",StringComparison.Ordinal);
-        }
-        bool IsCurrent(WebView2 view)
-        {
-            return view!=null && web==view && !disposed && !view.IsDisposed && view.CoreWebView2!=null &&
-                Trusted(view.CoreWebView2.Source,origin);
-        }
-        void SendTick()
-        {
-            try
-            {
-                if(ready&&IsCurrent(web))
-                    web.CoreWebView2.PostWebMessageAsJson(JsonConvert.SerializeObject(new {type="tick",device}));
-            }
-            catch{ready=false;}
-        }
-        async Task Receive(WebView2 view,CoreWebView2WebMessageReceivedEventArgs args)
-        {
-            try
-            {
-                if(!IsCurrent(view)||!Trusted(args.Source,origin))return;
-                var command=args.TryGetWebMessageAsString();
-                if(command=="ready"){ready=true;SendTick();return;}
-                if(command!="collect"||!ready)return;
-                var result=await Collect();
-                if(result!=null&&ready&&IsCurrent(view))
-                    view.CoreWebView2.PostWebMessageAsJson(JsonConvert.SerializeObject(result));
-            }
-            catch{ /* A closed or navigating view has no recipient. */ }
         }
 
         async Task Connect()
@@ -224,7 +200,6 @@ namespace QuotaFlow
                 core.Settings.AreDevToolsEnabled=false;
                 core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
                 core.NavigationStarting+=(_,e)=>{
-                    ready=false;
                     if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var url)||url.Scheme!="https"||!url.IsDefaultPort||!String.IsNullOrEmpty(url.UserInfo))
                     {e.Cancel=true;return;}
                     locationBar.Text="安全连接    "+url.GetLeftPart(UriPartial.Authority);
@@ -235,7 +210,7 @@ namespace QuotaFlow
                     if(Uri.TryCreate(core.Source,UriKind.Absolute,out var url) && url.GetLeftPart(UriPartial.Authority)==origin && url.AbsolutePath=="/")
                         core.Navigate(origin+"/desktop");
                 };
-                core.WebMessageReceived+=async (_,e)=>await Receive(view,e);
+                channel=new WebChannel(core,origin,device,Collect);
                 pulse.Start();
                 core.Navigate(origin+"/desktop");
             }

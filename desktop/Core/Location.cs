@@ -87,6 +87,9 @@ namespace QuotaFlow
                 {
                     var dir=raw.Trim().Trim('"');
                     if (String.IsNullOrWhiteSpace(dir) || !Path.IsPathRooted(dir) || dir.StartsWith(@"\\"))continue;
+                    // A Store execution alias may open the full GUI. Resolve the
+                    // package's bundled CLI below instead of running the alias.
+                    if(codex && string.Equals(dir.TrimEnd('\\'),Path.Combine(local,@"Microsoft\WindowsApps"),StringComparison.OrdinalIgnoreCase))continue;
                     var path=Find(dir,exe);
                     if(path!=null)
                     {
