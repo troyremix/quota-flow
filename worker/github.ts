@@ -47,6 +47,15 @@ async function sync(env:GitEnv,account:Account,now:number,force:boolean,app?:App
   const cache=cacheSchema.safeParse(row&&JSON.parse(row.payload))
   const result:GitResponse={...blank(now),...(cache.success?cache.data:{}),state:app?'connected':'public',
     canInstall:canInstall(env),retryAt:row?.retry_at??0}
+  // A first installation can reuse public measurements while private
+  // access is verified. Data never flows in the opposite direction.
+  if(app&&!result.catalog){
+    const shared=await db.prepare('SELECT payload FROM github_catalogs WHERE scope=?')
+      .bind(getScope(account)).first<{payload:string}>()
+    const fallback=cacheSchema.safeParse(shared&&JSON.parse(shared.payload))
+    const visible=fallback.success?fallback.data.catalog:null
+    if(visible?.login===account.login&&visible.projects.every(p=>!p.private&&!p.board))result.catalog=visible
+  }
   if(row?.retry_at&&row.retry_at>now)return {...result,warning:'rate'}
   if(row&&row.lock_until>now)return {...result,warning:'busy'}
   if(row&&result.catalog&&now-row.refreshed<(force?manualCooldown:result.catalog.limited?90_000:ttl)){

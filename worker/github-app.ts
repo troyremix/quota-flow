@@ -4,7 +4,7 @@ import type {Database} from './api'
 import {gitLogin} from '../src/core/github'
 import {callGithub,json,RemoteFailure,type Account} from './github-client'
 
-export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string;QF_GH_INITIAL?:string}
+export type GitEnv={DB:Database;QF_GH_ACCOUNT?:string;QF_GH_KEY?:string;QF_GH_VIEWER?:string;QF_GH_INITIAL?:string;QF_GH_CHECK_UNTIL?:string}
 export function configured(env:GitEnv):Account|null{
   const [login,raw]=(env.QF_GH_ACCOUNT??'').split(':')
   const id=Number(raw)
@@ -75,7 +75,7 @@ export async function installation(env:GitEnv,account:Account,row:AppRow){
 export async function beginRegistration(db:Database,owner:string,now:number){
   const nonce=crypto.randomUUID()
   const saved=await db.prepare("INSERT INTO github_apps(owner,nonce,expires) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET nonce=excluded.nonce, expires=excluded.expires WHERE github_apps.sealed=''")
-    .bind(owner,nonce,now+600000).run()
+    .bind(owner,nonce,now+55*60_000).run()
   return saved.meta.changes===1?nonce:null
 }
 const privateHeaders={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}
@@ -93,6 +93,17 @@ function registerPage(origin:string,state:string){
     '<form method="post" action="https://github.com/settings/apps/new?state='+state+'"><input name="manifest" type="hidden" value="'+manifest+'"><button>前往 GitHub 创建只读应用</button></form>'+
     '<script nonce="'+secret+'">document.forms[0].submit()</script></html>',{headers:{...privateHeaders,
     'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action https://github.com; script-src 'nonce-"+secret+"'"}})
+}
+// GitHub's one-time manifest code is valid for at most an hour. On an
+// explicit rate response leave it only in the original callback URL. A
+// same-page refresh retries the exchange without creating a second app.
+function delayedRegistration(seconds:number){
+  return new Response('<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<meta http-equiv="refresh" content="'+seconds+'"><title>正在连接 GitHub</title>'+
+    '<style>body{color-scheme:light dark;max-width:30rem;margin:12vh auto;padding:24px;font:16px/1.6 system-ui}h1{font-size:1.45rem}</style>'+
+    '<h1>GitHub 暂时限制请求</h1><p>请保留这个页面，约 '+Math.ceil(seconds/60)+' 分钟后会自动继续授权。无需重复创建应用。</p></html>',{
+    headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8','Retry-After':String(seconds),
+      'Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'"}})
 }
 export async function githubRegistration(req:Request,env:GitEnv,now=Date.now()){
   const account=configured(env),owner=await visitor(req,env)
@@ -120,5 +131,12 @@ export async function githubRegistration(req:Request,env:GitEnv,now=Date.now()){
     const ready=await env.DB.prepare("UPDATE github_apps SET nonce='',sealed=?,slug=? WHERE owner=? AND nonce=? AND sealed=''")
       .bind(value,manifest.slug,owner,state).run()
     return ready.meta.changes?redirect(installLink(manifest.slug)):failed()
-  }catch{return failed()}
+  }catch(e){
+    if(e instanceof RemoteFailure&&e.retryAt>now&&e.retryAt+5000<row.expires){
+      const restored=await env.DB.prepare("UPDATE github_apps SET expires=? WHERE owner=? AND nonce=? AND expires=0 AND sealed=''")
+        .bind(row.expires,owner,state).run()
+      if(restored.meta.changes)return delayedRegistration(Math.ceil((e.retryAt-now)/1000)+2)
+    }
+    return failed()
+  }
 }

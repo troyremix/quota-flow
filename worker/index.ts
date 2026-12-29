@@ -1,6 +1,6 @@
 import {ledgerAPI} from './api'
 import {githubAPI} from './github'
-import {githubRegistration,type GitEnv} from './github-app'
+import {canInstall,githubRegistration,visitor,type GitEnv} from './github-app'
 import {desktopResponse} from './desktop'
 import {liveAPI} from './live'
 import {frontend,type Release} from './release'
@@ -17,7 +17,17 @@ export default {
       }
     }
     if(url.pathname==='/api/ledger'||url.pathname==='/api/live'){
-      try{return url.pathname==='/api/live'?await liveAPI(request,env.DB):await ledgerAPI(request,env.DB)}
+      try{
+        if(url.pathname==='/api/ledger')return await ledgerAPI(request,env.DB)
+        const res=await liveAPI(request,env.DB)
+        // A short-lived deployment check can confirm the gateway binding on
+        // a genuine signed-in report. Never log an identifier or the report.
+        if(res.ok&&request.method==='POST'&&Number(env.QF_GH_CHECK_UNTIL)>Date.now()){
+          const match=await visitor(request,env).catch(()=>null)
+          console.info(match&&canInstall(env)?'QuotaFlow project access verified':'QuotaFlow project access unverified')
+        }
+        return res
+      }
       catch(e){
         const status=e instanceof SyntaxError?400:503
         return Response.json({error:status===400?'Malformed JSON':'Sync temporarily unavailable'},{status,headers:{'Cache-Control':'private, no-store'}})

@@ -314,3 +314,40 @@ test('owner pin uses only the unique confirmed pairing at migration and survives
     sql.close()
   }
 })
+
+test('a rate-limited manifest exchange can resume once without saving or echoing the temporary code',async t=>{
+  const {env,sql}=setup()
+  const at=Date.now()
+  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  const pem=privateKey.export({type:'pkcs1',format:'pem'}).toString()
+  let calls=0
+  simulated(t,()=>{
+    if(!calls++)return new Response(null,{status:429,headers:{'retry-after':'300'}})
+    return Response.json({id:99,owner:{id:12},slug:'quota-test',permissions:{metadata:'read'},pem})
+  })
+  const {state}=await (await githubAPI(request('register'),env,at)).json()
+  const path='/github/manifest?state='+state+'&code=unique_temporary_code'
+  const page=await githubRegistration(request(undefined,viewer,path),env,at+1)
+  assert.ok(Number(page.headers.get('Retry-After'))>=300)
+  assert.equal(page.headers.get('Referrer-Policy'),'no-referrer')
+  assert.doesNotMatch(await page.text(),/unique_temporary_code/)
+  assert.doesNotMatch(JSON.stringify(sql.prepare('SELECT * FROM github_apps').all()),/unique_temporary_code/)
+  const retry=await githubRegistration(request(undefined,viewer,path),env,at+305000)
+  assert.equal(retry.headers.get('Location'),'https://github.com/apps/quota-test/installations/new')
+  const duplicate=await githubRegistration(request(undefined,viewer,path),env,at+306000)
+  assert.equal(duplicate.headers.get('Location'),'/#projects/github-error')
+  assert.equal(calls,2)
+})
+
+test('a first installation with a temporarily unavailable API keeps the shared catalog and never imports private data into it',async t=>{
+  const {env,sql}=setup()
+  simulated(t,url=>repoReply(url))
+  const ready=await response(await githubAPI(request(),env,now))
+  sql.prepare('INSERT INTO github_apps(owner,slug,sealed) VALUES(?,?,?)').run(viewer,'pending-app','unavailable')
+  const r=await response(await githubAPI(request(),env,now+10))
+  assert.equal(r.state,'unavailable')
+  assert.equal(r.warning,'offline')
+  assert.deepEqual(r.catalog,ready.catalog)
+  assert.equal(r.installUrl,'https://github.com/apps/pending-app/installations/new')
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM github_catalogs WHERE scope='gh:12:public'").get()?.n,1)
+})

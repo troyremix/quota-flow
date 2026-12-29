@@ -96,8 +96,8 @@ export function GitDetailsView({link}:{link:ProjectLink}){
       <div><dt>默认分支提交</dt><dd>{d?.commits??'—'}</dd></div>
       {d?.sha&&<div><dt>最近提交</dt><dd><a target="_blank" rel="noreferrer" href={path+'/commit/'+d.sha}>
         <GitCommitHorizontal size={15}/>{d.sha.slice(0,7)}{d.commitAt?' · '+shortDate(d.commitAt,now):''}</a></dd></div>}
-      <div><dt>Issues</dt><dd>{d?.issues?d.issues.done+' / '+d.issues.total+' 已完成':'待更新'}</dd></div>
-      <div><dt>Pull Requests</dt><dd>{d?.pulls?d.pulls.open+' 开放 · '+d.pulls.merged+' 已合并':'待更新'}</dd></div>
+      <div><dt>Issues</dt><dd>{!d?.issues?'待更新':d.issues.total?d.issues.done+' / '+d.issues.total+' 已完成':'暂无任务'}</dd></div>
+      <div><dt>Pull Requests</dt><dd>{!d?.pulls?'待更新':d.pulls.total?d.pulls.open+' 开放 · '+d.pulls.merged+' 已合并':'暂无 PR'}</dd></div>
       {d?.milestones.map(m=><div key={m.number}><dt>{m.title}</dt><dd>{m.counts.done} / {m.counts.total}{m.due?' · '+shortDate(m.due,now).split(' ')[0]+' 到期':''}</dd></div>)}
     </dl>}
     {link.source&&<button className="text-btn" onClick={()=>open({type:'project',project:link.source})}>编辑已关联的项目<ChevronRight size={16}/></button>}

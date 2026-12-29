@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { ArrowDownWideNarrow, Bot, Box, Check, ChevronDown, ChevronLeft, CircleAlert, CodeXml, Ellipsis, FileText, Globe2, Layers, Palette, Pencil, Plus, Rocket, Search, Smartphone, X, type LucideIcon } from 'lucide-react'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import openai from '@lobehub/icons-static-svg/icons/openai.svg'
@@ -103,13 +103,19 @@ export function Sheet({title,children,foot,subtitle,back,wide=false,onCancel}:{
   const app=useApp()
   const ref=useRef<HTMLDialogElement>(null)
   const id=useId()
-  useEffect(()=>{
+  // Restore focus while the sheet is still mounted. A passive cleanup can
+  // steal the user's next keystroke after the search field is already active.
+  useLayoutEffect(()=>{
     const el=ref.current!
     const focused=document.activeElement as HTMLElement|null
     el.showModal()
     el.querySelector<HTMLElement>('.sheet-head h2')?.focus({preventScroll:true})
     el.scrollTop=0
-    return ()=>{el.close();focused?.focus({preventScroll:true})}
+    return ()=>{
+      const inside=el.contains(document.activeElement)||document.activeElement===document.body
+      el.close()
+      if(inside&&focused?.isConnected&&document.activeElement===document.body)focused.focus({preventScroll:true})
+    }
   },[])
   const dismiss=onCancel||app.close
   return <dialog ref={ref} className={'sheet'+(wide?' wide':'')} aria-labelledby={id}
