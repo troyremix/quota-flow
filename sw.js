@@ -1,8 +1,8 @@
 /* Build-time substitutions intentionally restrict cache writes to this app. */
 const ROOT=new URL(self.registration.scope)
 const PREFIX='quotaflow:'+ROOT.pathname+':'
-const CACHE=PREFIX+'ba7ebf409eefbc2d'
-const SHELL=["assets/index-0RutwaHs.css","assets/index-CAk4s4-f.js","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/react-Cb4AM5Ez.js","assets/schema-DWGD7qDR.js","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
+const CACHE=PREFIX+'a46aacf5136dd0e4'
+const SHELL=["assets/index-BRsPywnJ.js","assets/index-CPu07J3q.css","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/react-Cb4AM5Ez.js","assets/schema-x7aMQvyF.js","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
 const INDEX=new URL('index.html',ROOT).href
 
 self.addEventListener('install',event=>{
@@ -45,5 +45,29 @@ self.addEventListener('fetch',event=>{
       }catch{/* use cached shell when offline */}
     }
     return (await cache.match(doc?INDEX:url.href)) || fetch(request)
+  })())
+})
+
+self.addEventListener('push',event=>{
+  let data
+  try{data=event.data?.json()}catch{}
+  const body=typeof data?.body==='string'?data.body.slice(0,520):'有新的额度动态。'
+  event.waitUntil(self.registration.showNotification('QuotaFlow',{
+    body,tag:typeof data?.tag==='string'?data.tag.slice(0,80):'quotaflow',
+    icon:new URL('icons/apple-touch-icon.png',ROOT).href,
+  }))
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const current=windows.find(c=>{
+      const page=new URL(c.url)
+      return page.origin===ROOT.origin&&(page.pathname===ROOT.pathname||page.pathname===new URL(INDEX).pathname)
+    })
+    if(current){
+      await current.focus()
+      current.postMessage({type:'open-notifications'})
+    }else await self.clients.openWindow(new URL('#home/notifications',ROOT).href)
   })())
 })
