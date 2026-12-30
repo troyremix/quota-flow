@@ -42,7 +42,7 @@ test('library shows all efforts, searches, pins, undoes and restores both views 
       const gap=await page.evaluate(selector=>document.querySelector('.bottom-nav')!.getBoundingClientRect().top
         -document.querySelector(selector)!.getBoundingClientRect().bottom,target)
       expect(gap,'dock clearance at '+width+'x'+height).toBeGreaterThanOrEqual(0)
-      await safe.evaluate(el=>el.remove())
+      await safe.evaluate(el=>el.parentNode?.removeChild(el))
     }
     await page.setViewportSize({width:393,height:852})
   }
@@ -91,10 +91,10 @@ test('library shows all efforts, searches, pins, undoes and restores both views 
   await button(page,'置顶到首页').click()
   await expect(button(page,'取消首页置顶')).toBeVisible()
   await button(page,'关闭').click()
-  const document=()=>JSON.parse(String(s.sqlite.prepare('SELECT document FROM ledgers').get()?.document??'{}'))
-  await expect.poll(()=>document().modelLibrary).toEqual({codex:['demo-1.2-terra','demo-1.3-sol'],gemini:['gemini-4-neon'],view:'gallery'})
-  expect(document().subs).toEqual([])
-  expect(document().sessions).toEqual([])
+  const savedLedger=()=>JSON.parse(String(s.sqlite.prepare('SELECT document FROM ledgers').get()?.document??'{}'))
+  await expect.poll(()=>savedLedger().modelLibrary).toEqual({codex:['demo-1.2-terra','demo-1.3-sol'],gemini:['gemini-4-neon'],view:'gallery'})
+  expect(savedLedger().subs).toEqual([])
+  expect(savedLedger().sessions).toEqual([])
   // A clean client has no shared local storage. Load via the private ledger endpoint.
   const other=await browser.newPage({serviceWorkers:'block',baseURL:info.project.use.baseURL})
   try{
@@ -105,7 +105,7 @@ test('library shows all efforts, searches, pins, undoes and restores both views 
     await expect(dialog(other).locator('.model-gallery')).toBeVisible()
     await button(other,'切换到清单').click()
     await expect(dialog(other).locator('.model-name')).toHaveCount(2)
-    await expect.poll(()=>document().modelLibrary.view).toBe('list')
+    await expect.poll(()=>savedLedger().modelLibrary.view).toBe('list')
   }finally{await other.close()}
   await page.reload()
   await expect.poll(()=>page.evaluate(async()=>{
