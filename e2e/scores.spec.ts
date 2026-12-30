@@ -103,7 +103,7 @@ test('private details load one generic bundle, cache it on failure and never bor
   await quick.last().click()
   await expect(dialog(page).locator('.score-note')).toContainText('暂未匹配')
   await expect(dialog(page).locator('.score-hero')).toHaveCount(0)
-  expect(calls).toEqual([])
+  await expect.poll(()=>calls.length).toBe(1)
   await button(page,'关闭').click()
   await quick.first().click()
   const hero=dialog(page).locator('.score-hero')
@@ -118,4 +118,60 @@ test('private details load one generic bundle, cache it on failure and never bor
   await expect(hero).toContainText('1,790')
   await expect.poll(()=>calls.length).toBe(2)
   expect(calls.every(url=>url.endsWith('/api/benchmarks'))).toBe(true)
+})
+
+test('newly detected families get exact scores and capabilities independently, with live and offline updates',async({page},info)=>{
+  const s=await service()
+  await s.pair()
+  const extra=discover(s.state.now)
+  const id='gpt-9.7-quartz',gem='gemini-9-comet'
+  const model={id,name:'GPT-9.7 Quartz',primary:true,efforts:['max']}
+  extra.codex.catalog!.items=[model,{...model,id:id+'-pro',name:model.name+' Pro',primary:false}]
+  extra.gemini.catalog!.items=[{id:gem+'-high',name:'Gemini Comet (High)',primary:true,efforts:[]}]
+  await s.push(readings(s.state.now),extra)
+  await s.attach(page)
+  const checked=snapshot.find(b=>b.category==='text')!.date
+  const score={id,level:'max',rank:2,score:1591,samples:575,range:[1,3]}
+  const boards=[{category:'text',date:checked,total:36,rows:[score,{...score,id:id+'-pro',score:1495,rank:3}]}]
+  const profiles=[
+    {id,via:'official',inputs:['text','image','audio'],tools:['视频理解'],checked},
+    {id:gem,via:'openrouter',inputs:['text','video'],tools:[],checked},
+  ]
+  let calls=0
+  await page.route('**/api/benchmarks**',route=>{
+    expect(route.request().headers()['x-quotaflow-profiles']).toBe('1')
+    if(++calls>2)return route.abort()
+    return route.fulfill({json:{boards,profiles:calls===1?[]:profiles,refreshing:calls===1}})
+  })
+  await page.goto('./')
+  const quick=page.locator('.live-codex .model-feature')
+  await quick.first().click()
+  const sheet=dialog(page)
+  await expect(sheet.locator('.score-hero')).toContainText('1,591')
+  await expect(sheet.locator('.score-note')).toContainText('输入能力待收录')
+  await expect(sheet.locator('.input-modes li')).toHaveText(['文本','图像','音频'],{timeout:14000})
+  await expect(sheet.locator('.score-rank b')).toHaveText('#2')
+  await expect(sheet.locator('.score-cap a')).toHaveAttribute('href','https://developers.openai.com/api/docs/models/'+id)
+  await expect(sheet.locator('.model-tools')).toContainText('视频理解')
+  await layout(page)
+  await button(page,'关闭').click()
+  await quick.last().click()
+  await expect(sheet.locator('.score-hero')).toContainText('1,495')
+  await expect(sheet.locator('.score-note')).toContainText('输入能力待收录')
+  await expect(sheet.locator('.model-inputs')).toHaveCount(0)
+  await button(page,'关闭').click()
+  const comet=page.locator('.live-gemini .model-feature').first()
+  await comet.click()
+  await expect(sheet.locator('.input-modes li')).toHaveText(['文本','视频'])
+  await expect(sheet.locator('.score-cap a')).toHaveAttribute('href','https://openrouter.ai/google/'+gem)
+  await expect(sheet.locator('.score-note')).toContainText('跑分待收录')
+  await expect(sheet.locator('.score-hero')).toHaveCount(0)
+  await layout(page)
+  if(info.project.name==='iphone')await capture(page,'iphone-score-discovery')
+  expect(calls).toBe(2)
+  await page.reload()
+  await quick.first().click()
+  await expect.poll(()=>calls).toBe(3)
+  await expect(sheet.locator('.score-hero')).toContainText('1,591')
+  await expect(sheet.locator('.input-modes li')).toHaveText(['文本','图像','音频'])
 })

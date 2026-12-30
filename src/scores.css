@@ -39,6 +39,7 @@
 .model-tools li{position:relative;white-space:nowrap}
 .model-tools li:not(:last-child):after{content:'·';position:absolute;right:-7px;color:var(--muted)}
 .spec-caveat{font-size:.76rem;margin-top:4px}
+.spec-caveat time{white-space:nowrap}
 .score-row{
   display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 4em 5.8em 14px;gap:10px;
   font-size:.925rem;min-height:45px;border-bottom:1px solid var(--line);color:var(--ink);border-radius:0

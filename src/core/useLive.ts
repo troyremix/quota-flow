@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {feedSchema,liveResponse,POKE_GAP,type LiveFeed} from './live'
 import {privateSync} from './storage'
+import {catalogChange} from './telemetry'
+import {newModelsAvailable} from './useBenchmarks'
 
 const key='quotaflow:windows:v1'
 const openedKey=key+':opened'
@@ -69,6 +71,7 @@ export function useLive(){
         store(next)
         setFeed(next)
         ref.current=next
+        if(catalogChange(before,next)==='added')newModelsAvailable()
       }
       setStatus('ready');setError('')
       setOffset(serverTime-Date.now())

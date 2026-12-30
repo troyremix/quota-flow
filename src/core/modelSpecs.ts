@@ -1,5 +1,4 @@
-// Explicit product IDs only. Do not infer support from the artwork, a display
-// name, or another release in the same family. Sources are linked on each card.
+// Verified offline seed. Private profiles can also arrive via publicModels.
 export const inputLabels={text:'文本',image:'图像',audio:'音频',video:'视频',pdf:'PDF',docs:'文档'}
 export type InputKind=keyof typeof inputLabels
 export type ModelSpec={
@@ -11,6 +10,8 @@ export type ModelSpec={
   inputs:InputKind[]
   tools:string[]
   documents?:string
+  via?:'official'|'openrouter'
+  checked?:string
 }
 const specs=new Map<string,ModelSpec>()
 function register(s:ModelSpec,...aliases:string[]){

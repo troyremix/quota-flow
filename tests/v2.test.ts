@@ -6,12 +6,13 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {emptyLedger,dataSchema,type Project} from '../src/core/schema'
 import {acceptReport,emptyFeed,feedSchema,isResetEstimate,type QuotaReport,type LiveFeed} from '../src/core/live'
-import {accumulate,emptyCatalog,extraSchema,modelGroups,NEW_FOR,summarize,updateCatalog,type Extra,type ModelItem} from '../src/core/telemetry'
+import {accumulate,catalogChange,emptyCatalog,extraSchema,modelGroups,NEW_FOR,summarize,updateCatalog,type Extra,type ModelItem} from '../src/core/telemetry'
 import {projectFeed,removeSession,withoutReadings} from '../src/core/projection'
 import {projectOrder,setProjectNote} from '../src/core/github'
 import {saveSession} from '../src/core/edit'
 import {fees,fromDay,sessionSummary} from '../src/core/report'
 import {liveAPI} from '../worker/live'
+import worker from '../worker'
 import {type Database} from '../worker/api'
 import {parseLaunches,newsAPI} from '../worker/announcements'
 import {commitTitle} from '../worker/github-client'
@@ -55,6 +56,45 @@ function request(body?:unknown,version=true,owner='alice'){
   return new Request(origin+'/api/live',{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers})
 }
 
+test('only successful new scans trigger enrichment, distinguishing a family from an effort or status change',()=>{
+  const first=read(initial(),now)
+  assert.equal(catalogChange(null,first),'added')
+  const next=extra()
+  next.gemini.catalog=good(gem('High'),gem('Max'))
+  next.codex.catalog=null
+  const variant=read(first,now+minute,report(now+minute),next)
+  assert.equal(catalogChange(first,variant),'scan')
+  next.gemini.catalog={status:'login',items:[]}
+  const missing=read(variant,now+2*minute,report(now+2*minute),next)
+  assert.equal(catalogChange(variant,missing),'none')
+  next.codex.catalog=good(a,b)
+  assert.equal(catalogChange(missing,read(missing,now+3*minute,report(now+3*minute),next)),'added')
+})
+test('the assistant alone starts public discovery in the background without exposing personal identifiers',async t=>{
+  const {db,sql}=setup()
+  sql.exec(readFileSync('drizzle/0005_benchmarks.sql','utf8'))
+  const pending:Promise<unknown>[]=[],outbound:string[]=[]
+  const ctx={waitUntil(task:Promise<unknown>){pending.push(task)}}
+  t.mock.method(globalThis,'fetch',async (url:string,options:RequestInit)=>{
+    outbound.push(JSON.stringify([url,options]))
+    return new Response('',{status:503})
+  })
+  await liveAPI(request({action:'pair',device,previous:null}),db,Date.now()-60000)
+  const fields=extra()
+  fields.codex.catalog=good(model('gpt-private-alias','Sensitive Label'))
+  const sample={action:'push',device,report:report(Date.now()),extra:fields}
+  const response=await worker.fetch(request(sample),{DB:db},ctx)
+  assert.equal(response.status,200)
+  assert.equal(pending.length,2)
+  await Promise.all(pending)
+  assert.equal(outbound.length,11)
+  assert.match(outbound.join(' '),/arena\.ai/)
+  assert.match(outbound.join(' '),/aistudio\.google\.com/)
+  assert.doesNotMatch(outbound.join(' '),/gpt-private-alias|Sensitive Label|alice|oai-authenticated|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/)
+  assert.equal((await worker.fetch(request(sample),{DB:db},ctx)).status,429)
+  assert.equal(pending.length,2)
+  sql.close()
+})
 test('baseline models are silent, renamed labels preserve identity and new efforts do not create new families',()=>{
   const original=updateCatalog(emptyCatalog(),good(gem('Low'),gem('High')),now,'gemini')
   assert.deepEqual(modelGroups('gemini',original,now).map(g=>[g.title,g.added,g.variants.length]),[['Gemini New',false,2]])

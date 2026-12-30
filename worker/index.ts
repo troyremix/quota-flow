@@ -1,5 +1,6 @@
 import {newsAPI} from './announcements'
-import {benchmarksAPI} from './benchmarks'
+import {benchmarksAPI,publicIntelligence} from './benchmarks'
+import {catalogChange} from '../src/core/telemetry'
 import {notifySample,pushAPI,type PushEnv} from './push'
 import {ledgerAPI} from './api'
 import {githubAPI} from './github'
@@ -26,6 +27,8 @@ export default {
         if(url.pathname==='/api/push')return await pushAPI(request,env.DB,env)
         if(url.pathname==='/api/live')return await liveAPI(request,env.DB,Date.now(),(owner,before,after)=>{
           ctx?.waitUntil(notifySample(env.DB,env,url.origin,owner,before,after).catch(()=>{}))
+          const change=catalogChange(before,after)
+          if(change!=='none')ctx?.waitUntil(publicIntelligence(env.DB,after.receivedAt,change==='added').catch(()=>{}))
         })
         return await ledgerAPI(request,env.DB)
       }

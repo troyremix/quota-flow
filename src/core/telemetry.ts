@@ -58,6 +58,20 @@ export function family(provider:LiveProvider,m:Pick<ModelItem,'id'|'name'>){
 }
 
 export const NEW_FOR=7*day
+// Only a successful catalog scan can start a background lookup. A new
+// reasoning effort for an existing model does not invalidate the tables.
+export function catalogChange(before:LiveFeed|null,after:LiveFeed|null){
+  if(after?.insights?.assistant!==2)return 'none'
+  let scanned=false
+  for(const p of providersLive){
+    const next=after.insights[p],prev=before?.insights?.[p]
+    if(next.state!=='ok'||!next.at||next.at===prev?.at)continue
+    scanned=true
+    const known=new Set(prev?.items.map(item=>family(p,item).key))
+    if(next.items.some(item=>!known.has(family(p,item).key)))return 'added'
+  }
+  return scanned?'scan':'none'
+}
 export function modelGroups(provider:LiveProvider,c:Catalog,now:number){
   type Group={key:string;title:string;variants:Catalog['items'];first:number;added:boolean;primary:boolean}
   const grouped=new Map<string,Group>()

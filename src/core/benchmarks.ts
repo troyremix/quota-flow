@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {modelSpec} from './modelSpecs'
+import {publicID,profilesSchema} from './publicModels'
 
 export const categories=['text','coding','math','chinese','vision','document','terminal'] as const
 export type Category=typeof categories[number]
@@ -15,7 +15,7 @@ export function boardURL(category:Category){
 export const effortNames=['','none','minimal','low','medium','high','xhigh','max'] as const
 const number=z.number().int().positive().max(100000)
 const result=z.strictObject({
-  id:z.string().max(80),level:z.enum(effortNames),score:z.number().min(0).max(10000),
+  id:publicID,level:z.enum(effortNames),score:z.number().min(0).max(10000),
   rank:number,samples:z.number().int().positive().max(100000000),
   range:z.tuple([number,number]).optional(),margin:z.number().min(0).max(100).optional(),
 })
@@ -25,7 +25,7 @@ export const boardSchema=z.strictObject({
   const seen=new Set<string>()
   return board.rows.length<=board.total&&board.rows.every(r=>{
     const key=r.id+'/'+r.level
-    if(modelSpec(r.id)?.id!==r.id||seen.has(key)||r.rank>board.total)return false
+    if(seen.has(key)||r.rank>board.total)return false
     seen.add(key)
     if(board.category==='terminal')return r.score<=100&&!r.range
     return r.score>0&&r.margin===undefined&&!!r.range&&r.range[0]<=r.rank&&r.rank<=r.range[1]&&r.range[1]<=board.total
@@ -33,6 +33,7 @@ export const boardSchema=z.strictObject({
 })
 export const boardsSchema=z.array(boardSchema).max(categories.length)
   .refine(rows=>new Set(rows.map(r=>r.category)).size===rows.length)
+export const intelSchema=z.strictObject({boards:boardsSchema,profiles:profilesSchema,refreshing:z.boolean().optional()})
 export type Board=z.infer<typeof boardSchema>
 export type Rating=z.infer<typeof result>
 

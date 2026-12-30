@@ -8,7 +8,9 @@ import {exampleModels} from '../src/core/demo'
 import {libraryModels} from '../src/core/modelLibrary'
 import type {Database} from '../worker/api'
 import {parseScores} from '../worker/scoreSource'
-import {benchmarksAPI,cachedBoard} from '../worker/benchmarks'
+import {benchmarksAPI,cachedBoard,publicIntelligence} from '../worker/benchmarks'
+import {publishedIDs,readDirectory,readOfficial} from '../worker/publicSpecs'
+import {identity,lookupSpec,mergeProfiles,profileSchema} from '../src/core/publicModels'
 
 const boards=boardsSchema.parse(JSON.parse(readFileSync('src/core/scoreSnapshot.json','utf8')))
 const now=Date.parse('2026-12-30T12:00:00Z')
@@ -79,7 +81,9 @@ test('capabilities match versions and distinguish native video, tool-based video
 test('Arena uses the named category and source ranks, including unmatched competitors in totals',()=>{
   const b=parseScores(arena(),'coding')
   assert.deepEqual(b,{category:'coding',total:3,date:'2026-12-24',
-    rows:[{id:anchor,level:'max',rank:2,range:[1,3],score:1519.72,samples:125}]})
+    rows:[{id:anchor,level:'max',rank:2,range:[1,3],score:1519.72,samples:125},
+      {id:anchor+'-pro',level:'max',rank:3,range:[1,3],score:1519.72,samples:125}]})
+  assert.equal(scoresFor([b],anchor)[0].rows.length,1)
   assert.throws(()=>parseScores(arena(),'vision'))
   assert.throws(()=>parseScores(arena({totalModels:7}),'coding'))
   assert.throws(()=>parseScores(arena({params:{category:'coding',styleControl:false}}),'coding'))
@@ -147,5 +151,78 @@ test('catalog queries never disclose personal model IDs, account headers or cook
   const response=await benchmarksAPI(new Request(url,{headers}),db,now)
   assert.deepEqual(calls.sort(),categories.map(boardURL).sort())
   assert.deepEqual(boardsSchema.parse(await response.json()).map(v=>v.category),['coding','terminal'])
+  sql.close()
+})
+
+const fresh='gpt-9.7-quartz',checked='2026-12-30'
+const doc='Model ID: `'+fresh+'`\n- Input modalities: text, image, audio\n- Output modalities: video\n## Supported tools\n- video_read\n## Unsupported tools\n- computer_use'
+const googleID='gemini-9-comet'
+const google='<table><th>Model code</th><th>`'+googleID+'`</th>\n**Inputs**\nText, Image, Video, Audio, and PDF\n**Outputs**\nAudio\n[**Code execution**](/tools) Supported\n[**Computer use**](/tools) Not supported\n</table>'
+const directory=JSON.stringify({data:['openai/'+fresh,'google/'+fresh,'evil/'+fresh,'openai/'+fresh+':free'].map(id=>({
+  id,architecture:{input_modalities:['text','image','file'],output_modalities:['video']},
+}))})
+test('only public exact model IDs join scores, rejecting duplicates, lookalikes and a different vendor',()=>{
+  assert(!modelSpec(fresh))
+  assert.equal(identity('claude-future-7-2')?.id,'claude-future-7.2')
+  for(const key of ['gpt-a/secret','gpt-..-data','Gemini-next?key','gpt-7-latest','orchestrator-gpt-7','gpt-7:free'])assert(!identity(key))
+  const next={...arenaRow,modelDisplayName:'GPT-9.7 Quartz (High)'}
+  const board=parseScores(arena({entries:[arenaRow,next,{...next,modelOrganization:'Google'}]}),'coding')
+  assert.equal(scoresFor([board],fresh)[0].main.level,'high')
+  assert.deepEqual(scoresFor([board],fresh+'-preview'),[])
+  assert.deepEqual(scoresFor([parseScores(arena({entries:[arenaRow,next,next]}),'coding')],fresh),[])
+  assert.deepEqual(publishedIDs('OpenAI','[](/api/docs/models/'+fresh+'.md) [](https://evil.test/a) [](/api/docs/models/gemini-x.md) [](/api/docs/models/gpt-../../a.md)'),[fresh])
+})
+test('official pages separate tools from inputs, require the exact ID and fail closed on unknown declarations',()=>{
+  const spec=readOfficial(fresh,doc,checked)!
+  assert.deepEqual(spec.inputs,['text','image','audio'])
+  assert.deepEqual(spec.tools,['视频理解'])
+  assert(!readOfficial(fresh+'-mini',doc,checked))
+  assert(!readOfficial(fresh,doc.replace('image','video (output only)'),checked))
+  const gem=readOfficial(googleID,google,checked)!
+  assert.deepEqual(gem.inputs,['text','image','audio','video','pdf'])
+  assert.deepEqual(gem.tools,['代码执行'])
+  assert(!readOfficial(googleID+'-preview',google,checked))
+  assert.deepEqual(readOfficial('claude-future-7.2','Model ID: `claude-future-7-2`\n| Input → output | Text and images → text |',checked)?.inputs,['text','image'])
+  const list=readDirectory(directory,checked)
+  assert.deepEqual(list,[{id:fresh,via:'openrouter',checked,tools:[],inputs:['text','image']}])
+  assert.equal(lookupSpec(fresh,list)?.source,'https://openrouter.ai/openai/'+fresh)
+  assert(!profileSchema.safeParse({...list[0],source:'https://evil.test'}).success)
+  assert(!profileSchema.safeParse({...list[0],tools:['网页搜索']}).success)
+  assert.equal(lookupSpec(fresh,mergeProfiles([spec],list,now))?.source,'https://developers.openai.com/api/docs/models/'+fresh)
+  assert(!lookupSpec(fresh,mergeProfiles([],[{...spec,checked:'2099-01-01'}],now)))
+})
+test('discovery bypasses a warm cache on a new family, upgrades directory entries and backfills later scores',async t=>{
+  const {db,sql}=storage()
+  let announced=false,ranked=false
+  const calls:string[]=[]
+  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+    calls.push(url)
+    if(url===boardURL('coding'))return new Response(ranked?arena({entries:[arenaRow,{...arenaRow,modelDisplayName:'GPT-9.7 Quartz (Max)'},{...arenaRow,modelOrganization:'Unrelated'}]}):arena())
+    if(url==='https://openrouter.ai/api/v1/models')return new Response(directory)
+    if(url==='https://developers.openai.com/api/docs/models.md')return new Response(announced?'[](/api/docs/models/'+fresh+'.md)':'')
+    if(url==='https://developers.openai.com/api/docs/models/'+fresh+'.md')return new Response(doc)
+    if(url==='https://aistudio.google.com/docs/models')return new Response('[](/docs/models/'+googleID+')')
+    if(url==='https://aistudio.google.com/docs/models/'+googleID)return new Response(google)
+    return new Response('',{status:init.credentials==='omit'?503:403})
+  })
+  const first=await publicIntelligence(db,now)
+  assert.equal(lookupSpec(fresh,first.profiles)?.via,'openrouter')
+  assert.equal(lookupSpec(googleID,first.profiles)?.via,'official')
+  const count=calls.length
+  assert.deepEqual(await publicIntelligence(db,now+30000,true),first)
+  assert.equal(calls.length,count)
+  announced=true
+  const rapid=await Promise.all([publicIntelligence(db,now+300000,true),publicIntelligence(db,now+300000,true)])
+  const second=rapid.find(r=>r.profiles.some(p=>p.id===fresh&&p.via==='official'))!
+  assert.equal(calls.filter(u=>u===boardURL('coding')).length,2)
+  assert.equal(calls.filter(u=>u.endsWith(fresh+'.md')).length,1)
+  assert.deepEqual(lookupSpec(fresh,second.profiles)?.tools,['视频理解'])
+  assert.deepEqual(scoresFor(second.boards,fresh),[])
+  ranked=true
+  const late=await publicIntelligence(db,now+2*86400000)
+  assert.equal(scoresFor(late.boards,fresh)[0].main.rank,2)
+  const headers={'oai-authenticated-user-id':'person','X-QuotaFlow':'1'}
+  const legacy=await benchmarksAPI(new Request('https://test.example/api/benchmarks',{headers}),db,now+2*86400000)
+  assert.deepEqual(boardsSchema.parse(await legacy.json())[0].rows.map(r=>r.id),[anchor])
   sql.close()
 })

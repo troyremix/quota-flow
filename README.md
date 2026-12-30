@@ -1,4 +1,4 @@
-# QuotaFlow 2.2
+# QuotaFlow 2.3
 
 [打开网页版](https://troyremix.github.io/quota-flow/) · [手机截图](docs/mobile.png) · [桌面截图](docs/desktop.png) · [构建与发布](https://github.com/troyremix/quota-flow/actions/workflows/pages.yml)
 
@@ -9,7 +9,11 @@
   <img src="docs/desktop.png" alt="电脑上的 QuotaFlow 示例空间" width="75%">
 </p>
 
-## 2.2 模型能力与评测
+## 2.3 新模型自动补全
+
+私密版收到 Windows 助手 2.0 的模型扫描结果后，遇到新型号会在后台检查公开目录和榜单。新型号可以直接出现在模型库里，无需为每次上新重新发布应用或安装助手。首次发现仍需要助手实际扫描到模型。
+
+有规格就先显示输入能力，有成绩就先显示分数和名次。缺少的资料显示「待收录」，后续扫描或打开详情时继续检查。仅匹配支持的厂商、准确版本和测试配置。推理档位单独处理，Mini、Pro、Preview 等版本不互借成绩。私有别名、不同命名格式或榜单改版可能需要额外适配。
 
 <p align="center">
   <img src="docs/score-astra.png" alt="GPT 的文本评分、输入能力和终端任务完成率" width="35%">
@@ -18,12 +22,13 @@
 
 点首页模型名称、清单条目或画廊里的版本，查看对应型号的能力和公开成绩。点分项可以直接打开来源。标题栏的书签可随时置顶或取消。
 
-- **输入能力**　按 [OpenAI](https://developers.openai.com/api/docs/models)、[Google](https://aistudio.google.com/docs/models) 和 [Anthropic](https://platform.claude.com/docs/en/about-claude/models/overview) 的型号文档区分原生输入与工具能力。实际上传格式以客户端为准。
+- **输入能力**　按 [OpenAI](https://developers.openai.com/api/docs/models)、[Google](https://aistudio.google.com/docs/models) 和 [Anthropic](https://platform.claude.com/docs/en/models/overview) 的型号文档区分原生输入与工具能力。厂商资料暂缺时，可显示 [OpenRouter](https://openrouter.ai/models) 明确列出的输入类型并标明来源。实际上传格式以客户端为准。
 - **用户偏好**　[Arena](https://arena.ai/leaderboard/chat/text) 的文本、编程、数学、中文、图像和文档榜独立计分。名次和总数来自各自榜单，分数取整。点开「评分说明与测试样本」可核对档位、排名区间和票数。
 - **任务完成率**　[Terminal-Bench 4.1](https://www.tbench.ai/) 按具体客户端、模型和推理档位统计，保留官方并列排名。榜单总数包含同一型号的不同测试配置。优先显示点选档位，其次显示该榜收录的最高推理档位。缺少对应成绩时省略该项，未知版本不套用相似型号。
-- **更新与离线**　私密版在打开已匹配的详情时按需检查公开榜单。各榜成功后缓存 24 小时，失败后至少间隔 1 小时再试。客户端保留带日期的副本。仅请求固定的公开榜单，不向榜单发送个人模型列表。公开版使用随版本发布的快照，示例空间的模型选择和额度仅供演示。
+- **更新与离线**　通常各榜成功后缓存 24 小时，失败后 1 小时可重试。发现新型号可提前检查，同一来源 1 分钟内合并重复请求。厂商目录按批次核对，优先检查新增条目。已打开的详情会读取后台返回的结果，浏览器保留带日期的副本。GitHub Pages 公开演示版使用随版本发布的离线快照。
+- **隐私**　服务端只读取固定的公开目录、由这些目录列出的厂商文档和公开榜单。请求不包含你的账户、个人模型列表、额度或会话内容。手机仅向同站点请求公共数据，再与自己的型号匹配。
 
-维护时用 `npm run refresh:boards` 刷新离线快照。所有榜单校验通过后才会写入。新增型号须先对照厂商文档，在 `src/core/modelSpecs.ts` 登记标识和能力。私密版需要应用 `drizzle/0005_benchmarks.sql`，该表仅保存公开分数。
+维护时用 `npm run refresh:boards` 刷新离线快照。所有榜单校验通过后才会写入。`src/core/modelSpecs.ts` 保留离线可用的已核对规格。私密版复用 `drizzle/0005_benchmarks.sql` 的公共缓存表，保存榜单和公开目录。
 
 ## 2.1 模型库
 
