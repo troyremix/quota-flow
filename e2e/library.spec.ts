@@ -31,6 +31,21 @@ test('library shows all efforts, searches, pins, undoes and restores both views 
   await expect(home).toHaveText(['GPT-1.4 Astra','GPT-1.3 Sol'])
   await checkWidth(page)
   await capture(page,info.project.name+'-library-home')
+  if(info.project.name==='iphone'){
+    for(const [width,height,top,bottom] of [[320,568,20,0],[375,667,0,0],[390,664,0,34]]){
+      await page.setViewportSize({width,height})
+      const safe=await page.addStyleTag({content:':root{--safe-top:'+top+'px;--safe-bottom:'+bottom+'px}'})
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+      await checkWidth(page)
+      // On the shortest display the second model preview scrolls, but both reset times must fit.
+      const target=height===568?'.live-gemini .live-lanes':'.live-gemini'
+      const gap=await page.evaluate(selector=>document.querySelector('.bottom-nav')!.getBoundingClientRect().top
+        -document.querySelector(selector)!.getBoundingClientRect().bottom,target)
+      expect(gap,'dock clearance at '+width+'x'+height).toBeGreaterThanOrEqual(0)
+      await safe.evaluate(el=>el.remove())
+    }
+    await page.setViewportSize({width:393,height:852})
+  }
   await page.locator('.live-codex .model-feature').first().click()
   await expect(dialog(page).locator('code')).toHaveText('demo-1.4-astra')
   await button(page,'关闭').click()
