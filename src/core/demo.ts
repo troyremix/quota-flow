@@ -61,16 +61,17 @@ export function sampleData(now:number):Ledger{
   return data
 }
 
-// Deliberately fictional examples, read only in the local demo workspace.
+// Publicly documented models, not a claim about a connected subscription.
+// The demo's availability, quota and default selection are illustrative.
 export function exampleModels(provider:'codex'|'gemini'):import('./telemetry').Catalog{
   const levels=['low','medium','high','xhigh','max']
   const meta={first:0,primary:false,added:false}
   const items=provider==='codex'?
-    ['1.4 Astra','1.3 Astra','1.3 Sol','1.2 Terra','1.2 Sol','1 Astra','1 Sol','1 Luna','0.9 Luna'].map((version,i)=>({
-      ...meta,id:'demo-'+version.toLowerCase().replace(' ','-'),name:'GPT-'+version,efforts:levels,primary:!i,
+    ['6.3 Astra','6.2 Astra','6.2 Sol','6.1 Terra','6.1 Sol','6 Astra','6 Sol','6 Luna','5.6 Luna'].map((version,i)=>({
+      ...meta,id:'gpt-'+version.toLowerCase().replace(' ','-'),name:'GPT-'+version,efforts:levels,primary:!i,
     })):
-    ['Neon','Carbon'].flatMap((family,i)=>levels.slice(i?0:2,4).map(level=>({
-      ...meta,id:'demo-'+family.toLowerCase()+'-'+level,name:'Gemini '+family+' ('+level+')',efforts:[],
+    ['Neon','Carbon'].flatMap((family,i)=>levels.slice(0,i?3:4).map(level=>({
+      ...meta,id:'gemini-4-'+family.toLowerCase()+'-'+level,name:'Gemini '+family+' ('+level+')',efforts:[],
     })))
   return {items,at:0,state:'unknown',absent:[],activityAt:0,activityError:false}
 }

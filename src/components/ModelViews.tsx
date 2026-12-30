@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {Bookmark,Check,Copy} from 'lucide-react'
 import {commonLevels,levelName,seriesOf,type LibraryModel} from '../core/modelLibrary'
 import {dateStamp} from '../core/quota'
+import {ScoreCard} from './ScoreCard'
 
 // Vite fingerprints both the small icons and the separate gallery panoramas.
 // No model identifier or search term is ever sent to an image service.
@@ -77,15 +78,15 @@ export function ModelGallery({items,fresh,select}:ViewProps){
   </div>
 }
 
-export function ModelInfo({model:m,fresh,variant,pins,pin,busy}:PinProps & {model:LibraryModel;fresh:boolean;variant?:string}){
+export function ModelInfo({model:m,fresh,variant}:{model:LibraryModel;fresh:boolean;variant?:string}){
   const [copied,setCopied]=useState('')
-  const pinned=pins.includes(m.key)
   async function copy(id:string){
     try{await navigator.clipboard.writeText(id);setCopied(id)}
     catch{setCopied('!')}
   }
   const common=m.variants.length===1&&m.levels.length>0
   return <div className="model-info">
+    <ScoreCard model={m} sky={art(m,true)} variant={variant}/>
     {!!m.first&&<div className="model-origin"><span>首次检测 · {dateStamp(m.first)}</span><Marker model={m} fresh={fresh}/></div>}
     {common&&<div><h3>推理强度</h3><div className="model-chips">{m.levels.map(s=><span key={s}>{levelName(s)}</span>)}</div></div>}
     <div>
@@ -99,9 +100,5 @@ export function ModelInfo({model:m,fresh,variant,pins,pin,busy}:PinProps & {mode
       </div>)}
       <span role="status" className="copy-status">{copied==='!'?'请长按或选中标识复制':copied?'已复制 '+copied:''}</span>
     </div>
-    <button className="btn model-pin-button" aria-pressed={pinned} disabled={busy} onClick={()=>pin(m)}>
-      <Bookmark size={18}/>{pinned?'取消首页置顶':'置顶到首页'}
-    </button>
-    <p className="hint">每个订阅最多置顶 2 款{!pinned&&pins.length===2?'，置顶后可撤销替换。':'。'}</p>
   </div>
 }

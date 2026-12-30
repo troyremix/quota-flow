@@ -1,6 +1,6 @@
 {
   "name": "quota-flow",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "refresh:boards": "tsx scripts/benchmarks.ts",
     "build": "npm run check && vite build && node scripts/pwa.mjs",
     "build:private": "VITE_PRIVATE_SYNC=true npm run build && node scripts/private.mjs",
     "preview": "vite preview --host 0.0.0.0",

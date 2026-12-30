@@ -9,6 +9,7 @@ import './mobile.css'
 import './github.css'
 import './v2.css'
 import './models.css'
+import './scores.css'
 
 createRoot(document.getElementById('root')!).render(<App/>)
 

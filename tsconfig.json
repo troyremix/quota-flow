@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "tests", "worker", "e2e", "playwright.config.ts", "vite.config.ts"]
+  "include": ["src", "tests", "worker", "e2e", "scripts/benchmarks.ts", "playwright.config.ts", "vite.config.ts"]
 }

@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {ArrowUpRight,ChevronRight,Download,LayoutGrid,List,Search,X} from 'lucide-react'
+import {ArrowUpRight,Bookmark,ChevronRight,Download,LayoutGrid,List,Search,X} from 'lucide-react'
 import {useApp} from '../context'
 import {isRecent,providersLive,type LiveProvider} from '../core/live'
 import {emptyCatalog} from '../core/telemetry'
@@ -114,10 +114,14 @@ export function Models({provider,modelKey}:{provider:LiveProvider;modelKey?:stri
   const pinProps={pins,pin,busy}
   const viewProps={items,select:show,fresh}
   if(selection){
+    const pinned=!!detail&&pins.includes(detail.key)
+    const pinLabel=pinned?'取消首页置顶':'置顶到首页'
     return <Sheet key="info" title={detail?.label??'模型已更新'} subtitle={subtitle} back={!modelKey&&(()=>select(undefined))}
-      className="model-detail" icon={detail&&<Planet model={detail} size={42}/>}>
+      className="model-detail" icon={detail&&<Planet model={detail} size={42}/>}
+      actions={detail&&<button type="button" className="icon-btn model-pin-button" disabled={busy} aria-label={pinLabel}
+        aria-pressed={pinned} title={pinLabel} onClick={()=>pin(detail)}><Bookmark size={20}/></button>}>
       {!fresh&&!demo&&<p className="model-stale">上次检测结果，当前可用性待确认。</p>}
-      {detail?<ModelInfo model={detail} fresh={fresh} {...pinProps} variant={selection.variant}/>:<p>最近一次检测未列出这个模型。</p>}
+      {detail?<ModelInfo model={detail} fresh={fresh} variant={selection.variant}/>:<p>最近一次检测未列出这个模型。</p>}
       {feedback}
     </Sheet>
   }
@@ -140,7 +144,7 @@ export function Models({provider,modelKey}:{provider:LiveProvider;modelKey?:stri
       </div>
       {searching&&<div className="library-search"><Search size={17}/><input type="search" value={query} autoFocus
         placeholder="搜索模型名称或标识" aria-label="搜索模型名称或标识" onChange={e=>setQuery(e.target.value)}/></div>}
-      {demo&&<p className="library-caption">示例空间 · 以下为演示模型</p>}
+      {demo&&<p className="library-caption">示例空间 · 演示模型采用公开评测，可选范围以个人账号为准。</p>}
       {!fresh&&!demo&&<div className="source-note">
         <strong>{c.at?'上次可选模型 · '+shortDate(c.at,now):status}</strong>
         <p>{older?'Windows 助手 2.0 可自动检测模型。请先从托盘退出旧助手，再安装新版。':

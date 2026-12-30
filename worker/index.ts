@@ -1,4 +1,5 @@
 import {newsAPI} from './announcements'
+import {benchmarksAPI} from './benchmarks'
 import {notifySample,pushAPI,type PushEnv} from './push'
 import {ledgerAPI} from './api'
 import {githubAPI} from './github'
@@ -18,8 +19,9 @@ export default {
         return Response.json({error:'GitHub temporarily unavailable'},{status:e instanceof SyntaxError?400:503,headers:{'Cache-Control':'private, no-store'}})
       }
     }
-    if(['/api/ledger','/api/live','/api/model-news','/api/push'].includes(url.pathname)){
+    if(['/api/ledger','/api/live','/api/model-news','/api/benchmarks','/api/push'].includes(url.pathname)){
       try{
+        if(url.pathname==='/api/benchmarks')return await benchmarksAPI(request,env.DB)
         if(url.pathname==='/api/model-news')return await newsAPI(request,env.DB)
         if(url.pathname==='/api/push')return await pushAPI(request,env.DB,env)
         if(url.pathname==='/api/live')return await liveAPI(request,env.DB,Date.now(),(owner,before,after)=>{

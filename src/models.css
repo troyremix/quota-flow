@@ -178,7 +178,6 @@
 .model-scene .badge-new{color:#97f8d7}
 .model-info{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 .model-origin{font-size:.84rem;color:var(--dim);flex-wrap:wrap}
-.model-info .hint{text-align:center;margin-top:-9px}
 .model-chips{display:flex;gap:7px;flex-wrap:wrap}
 .model-chips span{background:var(--blue-soft);color:var(--blue);font-size:.83rem;font-weight:550;padding:6px 10px;border-radius:9px}
 .model-id{background:var(--inset);padding:4px 5px 4px 14px;border-radius:13px;gap:7px}
@@ -188,8 +187,6 @@
 .model-id code{user-select:text;-webkit-user-select:text;font:500 .855rem/1.4 ui-monospace,"SF Mono",monospace;letter-spacing:-.025em;word-break:break-all}
 .model-id button{margin-left:auto}
 .copy-status:not(:empty){display:block;color:var(--dim);font-size:.8rem;margin-top:8px;text-align:center}
-.model-info .model-pin-button{background:var(--blue);color:var(--surface);min-height:48px}
-.model-info .model-pin-button[aria-pressed=true]{background:var(--blue-soft);color:var(--blue)}
 @media(hover:hover){
   .model-feature:hover strong,.model-name:hover strong,.model-pin:hover{color:var(--blue)}
   .model-versions button:hover:before{background:#393849e8}

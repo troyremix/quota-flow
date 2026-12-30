@@ -1,13 +1,13 @@
 import {test,expect,type Page} from '@playwright/test'
 import {button,dialog,service,discover,readings,capture,fit} from './live-service'
-import {exampleModels} from '../src/core/demo'
 
 test.use({serviceWorkers:'block'})
 async function start(page:Page){
   const s=await service()
   await s.pair()
   const extra=discover(s.state.now)
-  extra.codex.catalog!.items=exampleModels('codex').items.map(({id,name,primary,efforts})=>({id,name,primary,efforts}))
+  extra.codex.catalog!.items=['1.4 Astra','1.3 Astra','1.3 Sol','1.2 Terra','1.2 Sol','1 Astra','1 Sol','1 Luna','0.9 Luna']
+    .map((version,i)=>({id:'demo-'+version.toLowerCase().replace(' ','-'),name:'GPT-'+version,primary:!i,efforts:['low','medium','high','xhigh','max']}))
   await s.push(readings(s.state.now),extra)
   await s.attach(page)
   await page.goto('./')
