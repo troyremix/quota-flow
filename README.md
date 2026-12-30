@@ -1,4 +1,4 @@
-# QuotaFlow 2.0
+# QuotaFlow 2.1
 
 [打开网页版](https://troyremix.github.io/quota-flow/) · [手机截图](docs/mobile.png) · [桌面截图](docs/desktop.png) · [构建与发布](https://github.com/troyremix/quota-flow/actions/workflows/pages.yml)
 
@@ -9,17 +9,19 @@
   <img src="docs/desktop.png" alt="电脑上的 QuotaFlow 示例空间" width="75%">
 </p>
 
-## 2.0 的用量与模型
+## 2.1 模型库
 
 <p align="center">
   <img src="docs/live.png" alt="两组独立显示的额度窗口" width="29%">
   <img src="docs/models.png" alt="Codex 可选模型与推理强度" width="29%">
-  <img src="docs/antigravity.png" alt="Antigravity 模型与强度标识" width="29%">
+  <img src="docs/gallery.png" alt="系列画廊和版本选择" width="29%">
 </p>
 
 截图使用隔离的测试数据。图中名称和额度仅演示界面，实际可选模型取决于已登录的客户端。
 
-- **账号可选模型**。私密版配对 [Windows 助手 2.0](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe) 后，点卡片底部的「可选模型」。助手在首次成功读取额度后、此后约每 15 分钟，通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `model/list` 和 [Antigravity CLI](https://antigravity.google/docs/cli) 的 `agy models` 查询可选列表，不创建对话。也可右键 Windows 托盘图标，点「立即检测模型」。同一模型的推理强度合并展示。不同模型可能共用一组额度。
+- **首页直显**　订阅卡片显示模型名称和推理强度。未置顶时展示默认模型及另一款可选模型，优先展示不同系列。没有默认标记时按检测列表取第一款。点书签可为每个订阅置顶最多两款，再次点按可取消。两项都已占用时新选择会替换第二项，可立即撤销。
+- **清单与画廊**　点「全部」进入模型库。清单默认展示所有模型，相同的推理档位在顶部显示一次。右上角可切换系列画廊，按名称、版本或标识搜索，点模型或版本查看详情并复制原始标识。私密版将视图偏好与置顶选择保存在个人空间，跨设备同步。GitHub Pages 的示例空间使用虚构名单，偏好独立保存在本机。
+- **账号可选模型**　私密版配对 [Windows 助手 2.0](https://github.com/troyremix/quota-flow/releases/latest/download/QuotaFlowSetup.exe) 后可直接查看真实名单和[各档位的模型标识](docs/antigravity.png)。助手在首次成功读取额度后、此后约每 15 分钟，通过 [Codex App Server](https://developers.openai.com/codex/app-server/) 的 `model/list` 和 [Antigravity CLI](https://antigravity.google/docs/cli) 的 `agy models` 查询可选列表，不创建对话。也可右键 Windows 托盘图标，点「立即检测模型」。同一模型的推理强度合并展示。不同模型可能共用一组额度。
 - **变化记录**。首次成功读取建立基准。之后新检测到的模型标记 7 天，改名和增减推理强度不重复标新。连续两次成功读取都缺少的条目会单列，读取失败时保留上次列表和时间。电脑离线时，列表仅代表上次结果。助手只能反映这台电脑已登录的 CLI 列表，无法确认其他客户端或账号的权限。
 - **官方模型动态**。私密版打开此页时检查 [Codex 发布日志](https://learn.chatgpt.com/docs/changelog) 和 [Antigravity 发布日志](https://antigravity.google/docs/changelog)，每个平台列出最近 5 条可识别的模型发布记录，正常缓存 6 小时。公告与账号权限分开。电脑关机时仍可查看公告。GitHub Pages 版提供官方链接。
 - **用量报告**。按本机日期切换近 7 天或 30 天，分别查看各额度窗口的已确认重置、平均消耗、重置前剩余、用尽周期和最近 48 小时的读数。每半小时保留最后一次采样，不填补离线间隔。已结束的周期中，只有重置前 3 分钟内的最后一笔读数参与均值，曾观测到 0% 的周期计为用尽。助手没有采到的历史不能补算。手动订阅单列重置和校准次数。费用按币种分开，本月每活跃日费用等于折合月费除以本月有会话的天数。

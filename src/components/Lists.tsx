@@ -6,6 +6,7 @@ import {countdown, HOUR, shortDate, timeSpent, type View} from '../core/quota'
 import {displayPercent,digit, type Project,type Session} from '../core/schema'
 import {useApp} from '../context'
 import {GitMark} from './GitMark'
+import {ModelsRow} from './Models'
 import {Bar,Empty,Logo,Menu,ProjectMark} from './kit'
 
 const sorts=[{id:'time',name:'按重置时间'},{id:'left',name:'按剩余额度'},{id:'used',name:'按使用比例'},{id:'default',name:'按添加顺序'}]
@@ -41,7 +42,7 @@ export function QuotaTable({items,full=false}:{items:View[];full?:boolean}){
 }
 
 function SubRow({view,full}:{view:View;full:boolean}){
-  const {open,now}=useApp()
+  const {open,now,space}=useApp()
   const {sub,primary:v,nearest:n,count}=view
   const q=n.q
   const split=q.id!==v.q.id && !sub.paused && q.next!==null
@@ -83,6 +84,8 @@ function SubRow({view,full}:{view:View;full:boolean}){
       ...(!sub.paused?[{id:'quota',name:'更新额度',icon:RefreshCw},{id:'session',name:'记录会话',icon:MessageSquareText}]:[]),
       {id:'edit',name:'编辑订阅',icon:Pencil},{id:'time',name:'详情与重置',icon:CalendarClock},
     ]} title={sub.name+' 更多操作'} onChange={more}/>
+    {!full&&space==='demo'&&!sub.paused&&(sub.provider==='codex'||sub.provider==='gemini')&&
+      <ModelsRow preview provider={sub.provider}/>}
   </div>
 }
 

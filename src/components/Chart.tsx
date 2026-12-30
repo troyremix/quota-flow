@@ -52,7 +52,7 @@ export function ActivityCard(){
       {focus!==null&&<div className="chart-tip" style={{left:Math.min(84,Math.max(16,active*100/(days-1)))+'%',bottom:Math.max(18,106-xs[active].y*100/82)+'%'}}>{points[active].label} · {points[active].count} 次</div>}
       {points.map((p,i)=><button key={i} aria-label={p.label+' '+p.count+' 次会话'} onFocus={()=>setFocus(i)}
         onPointerEnter={()=>setFocus(i)} onClick={()=>setFocus(i)} onBlur={()=>setFocus(null)}
-        style={{width:100/(days-1)+'%',left:(i-.5)*100/(days-1)+'%'}}/>)}
+        style={{left:'max(-12px, '+(i-.5)*100/(days-1)+'%)',right:'max(-12px, '+(days-i-1.5)*100/(days-1)+'%)'}}/>)}
     </div>
     <div className="chart-labels">{labels.map((i,idx)=><span key={i} style={{left:idx*100/6+'%'}}>{i===days-1?'今天':points[i].label}</span>)}</div>
   </section>

@@ -72,6 +72,15 @@ function Lane({w,provider,at,valid,detail=false}:{w:LiveWindow;provider:LiveProv
   const estimated=isResetEstimate(w,at)
   const reset=w.next===null?'未提供重置时间':expired?'等待新读数':
     estimated?'预计 '+shortDate(w.next,now):shortDate(w.next,now)+' 重置'
+  if(!detail)return <span className={'live-lane quota-window'+(valid?'':' previous')}>
+    <span className="lane-label">{windowName(w)}{valid?'剩余':'上次剩余'} </span>
+    <strong className={urgent?'red':''}>{amount(w,false)}</strong>
+    {w.left!==null&&<Bar value={w.left} color={color} label={windowName(w)+' 剩余'}/>}
+    <span className="lane-reset">
+      <span>{w.left!==null?'已用 '+livePercent(round(100-w.left)):'仅提供次数'}</span>
+      <span title={reset}>{reset.replace(/^(预计 )?\d{4}\//,'$1')}</span>
+    </span>
+  </span>
   return <span className={'live-lane'+(valid?'':' previous')}>
     <span className="lane-label"><b>{windowName(w)}</b></span>
     <span className="lane-number"><span>{valid?'剩余':'上次剩余'} </span><strong className={urgent?'red':''}>{amount(w,detail)}</strong></span>
@@ -105,7 +114,7 @@ export function LiveCards({links}:{links:LiveLink[]}){
         </span>:<span id={id+provider} className="no-reading">{snapshot?'点此检查 '+label(provider)+' 的安装和登录状态。':'等待电脑返回首次读数…'}</span>}
         {snapshot?.at&&!valid?<span className="last-known">上次成功读取于 {shortDate(snapshot.at,now)}。</span>:null}
         </button>
-        <ModelsRow provider={provider}/>
+        <ModelsRow provider={provider} preview/>
       </article>
     })}
   </section>

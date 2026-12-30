@@ -20,7 +20,7 @@ export type Modal=
   | {type:'githubEdit';id:string}
   | {type:'session';subId?:string;projectId?:string;session?:Session}
   | {type:'sessionView';id:string}
-  | {type:'models';provider:LiveProvider}
+  | {type:'models';provider:LiveProvider;modelKey?:string}
   | {type:'news';provider?:LiveProvider}
   | {type:'report';id?:string}
   | {type:'push'}

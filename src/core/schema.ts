@@ -78,8 +78,17 @@ const githubSettings=z.object({
   return rows.length<=2000&&new Set(linked).size===linked.length
 },'请勿将多个 GitHub 项目关联到同一本机项目')
 
+// Only stable group keys are preferences. Availability always comes from the assistant.
+const pins=z.array(z.string().regex(/^(?!sk-)[a-z0-9][a-z0-9._:+-]{0,95}$/i)).max(2)
+  .refine(ids=>new Set(ids).size===ids.length)
+const library=z.object({
+  view:z.enum(['list','gallery']).optional(),codex:pins.optional(),gemini:pins.optional(),
+})
+export type LibraryPreferences=z.infer<typeof library>
+
 export const dataSchema=z.object({
   version:z.literal(1),
+  modelLibrary:library.optional(),
   github:githubSettings.optional(),
   projectNotes:z.record(id,z.object({pinned:z.boolean(),next:z.string().trim().max(180)}))
     .refine(notes=>Object.keys(notes).length<=3200).optional(),

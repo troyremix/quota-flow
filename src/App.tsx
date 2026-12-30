@@ -216,7 +216,7 @@ function Dashboard({initial}:{initial:Book}){
     if(target!==space){void selectSpace(target);go('home')}
     if(!keepOpen)close()
     setNow(Date.now())
-    notify(message+(target==='demo'?' · 示例空间':''))
+    if(message)notify(message+(target==='demo'?' · 示例空间':''))
     if(target==='personal') void sync()
   }
   useEffect(()=>{

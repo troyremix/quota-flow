@@ -16,7 +16,7 @@ export function Modals({modal:m}:{modal:Modal}){
     case 'subscription':return <SubscriptionEditor existing={m.sub}/>
     case 'report':return <Report id={m.id}/>
     case 'push':return <PushSettings/>
-    case 'models':return <Models provider={m.provider}/>
+    case 'models':return <Models provider={m.provider} modelKey={m.modelKey}/>
     case 'news':return <NewsSheet provider={m.provider}/>
     case 'live':return <LiveSetup/>
     case 'livePlan':{

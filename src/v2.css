@@ -30,23 +30,15 @@
 .model-row svg,.report-link svg{color:var(--muted)}
 .report-link{justify-content:space-between}
 .badge-new{display:inline-flex;align-items:center;flex:none;padding:3px 9px;border-radius:99px;font-size:.75rem;font-weight:540;line-height:1.42;background:var(--blue-soft);color:var(--blue)}
-.detail-links,.model-list,.source-note,.channels,.report-section,.project-notes{padding:0 16px;background:var(--inset);border-radius:18px;min-width:0}
+.detail-links,.source-note,.channels,.report-section,.project-notes{padding:0 16px;background:var(--inset);border-radius:18px;min-width:0}
 .detail-links>:first-child,.field-card>.model-row:first-of-type{border-top:0}
 .field-card .model-row{min-height:46px}
-.model-sheet{gap:15px}
-.model-count{font-size:.91rem;color:var(--dim);margin:0 0 9px 2px}
-.model-list details+details,.news-item+.news-item,.channel+.channel{border-top:1px solid var(--line)}
-.model-list summary,.cycle-list summary{display:flex;gap:8px;align-items:center;min-height:60px;padding-block:12px;cursor:pointer;list-style:none}
-.model-list summary::after,.cycle-list summary::after{display:none}
-.model-list summary::-webkit-details-marker,.cycle-list summary::-webkit-details-marker{display:none}
-.model-list summary strong{font-weight:595;letter-spacing:-.015em;line-height:1.45;min-width:0}
-.model-list summary svg,.cycle-list summary svg{color:var(--dim);margin-left:auto;flex:none}
-.model-list details[open] svg,.cycle-list[open] svg{transform:rotate(180deg)}
-.model-info{padding:0 0 17px;display:grid;gap:5px}
-.model-info code{font:inherit;font-size:.9rem;line-height:1.55;user-select:text;-webkit-user-select:text}
-.model-info small,.model-info p,.model-absent{font-size:.84rem;color:var(--dim);line-height:1.6}
-.model-info>*:last-child{padding-top:8px}
-.model-absent summary{cursor:pointer;min-height:40px}
+.news-item+.news-item,.channel+.channel{border-top:1px solid var(--line)}
+.cycle-list summary{display:flex;gap:8px;align-items:center;min-height:60px;padding-block:12px;cursor:pointer;list-style:none}
+.cycle-list summary::after{display:none}
+.cycle-list summary::-webkit-details-marker{display:none}
+.cycle-list summary svg{color:var(--dim);margin-left:auto;flex:none}
+.cycle-list[open] svg{transform:rotate(180deg)}
 .model-absent p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding-bottom:8px}
 .source-note{padding-block:14px;font-size:.92rem;line-height:1.65}
 .source-note .text-btn{margin-top:6px}
@@ -105,7 +97,7 @@
 .cycle-list summary{justify-content:space-between;font-size:.87rem;min-height:40px;padding:0}
 .cycle-list>div{font-size:.85rem;padding-block:6px;flex-wrap:wrap}
 @media(hover:hover){
-  .live-open:hover .live-card-head strong,.model-row:hover,.report-link:hover,.model-list summary:hover strong,.news-item:hover strong{color:var(--blue)}
+  .live-open:hover .live-card-head strong,.model-row:hover,.report-link:hover,.news-item:hover strong{color:var(--blue)}
 }
 @media(max-width:935px){
   .facts{gap:16px}
@@ -143,7 +135,6 @@
   .home-body.automatic{display:contents}
   .page-controls.only-live .search{flex:1}
   .page-controls.only-live{margin-bottom:var(--gap)}
-  .model-list summary{min-height:58px}
   .form-grid .channels .channel,.form-grid .channel label{gap:6px;font-size:.9rem}
   .channel select{width:100%;font-size:1rem}
   .channel label .select{flex:1;min-width:0}
@@ -152,7 +143,7 @@
 @media(max-width:380px){
   .channel label .select select{padding:7px 23px 7px 5px;font-size:.875rem}
   .channel label .select svg{right:4px}
-  .report-section,.channels,.model-list{padding-inline:12px}
+  .report-section,.channels{padding-inline:12px}
   .report-metrics small,.cycle-note{font-size:.74rem}
   .report-metrics strong{font-size:1.05rem}
   .live-card-head strong{font-size:1.08rem}

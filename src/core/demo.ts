@@ -60,3 +60,17 @@ export function sampleData(now:number):Ledger{
   })
   return data
 }
+
+// Deliberately fictional examples, read only in the local demo workspace.
+export function exampleModels(provider:'codex'|'gemini'):import('./telemetry').Catalog{
+  const levels=['low','medium','high','xhigh','max']
+  const meta={first:0,primary:false,added:false}
+  const items=provider==='codex'?
+    ['1.4 Astra','1.3 Astra','1.3 Sol','1.2 Terra','1.2 Sol','1 Astra','1 Sol','1 Luna','0.9 Luna'].map((version,i)=>({
+      ...meta,id:'demo-'+version.toLowerCase().replace(' ','-'),name:'GPT-'+version,efforts:levels,primary:!i,
+    })):
+    ['Neon','Carbon'].flatMap((family,i)=>levels.slice(i?0:2,4).map(level=>({
+      ...meta,id:'demo-'+family.toLowerCase()+'-'+level,name:'Gemini '+family+' ('+level+')',efforts:[],
+    })))
+  return {items,at:0,state:'unknown',absent:[],activityAt:0,activityError:false}
+}

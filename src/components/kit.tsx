@@ -98,8 +98,9 @@ export function ErrorLine({text}:{text?:string}){
   return text?<div role="alert" className="error-line"><CircleAlert size={17}/><span>{text}</span></div>:null
 }
 
-export function Sheet({title,icon,children,foot,subtitle,back,wide=false,onCancel}:{
-  title:string;icon?:ReactNode;children:ReactNode;foot?:ReactNode;subtitle?:ReactNode;back?:boolean;wide?:boolean;onCancel?:()=>void
+export function Sheet({title,icon,children,foot,subtitle,back,wide=false,onCancel,actions,className=''}:{
+  title:string;icon?:ReactNode;children:ReactNode;foot?:ReactNode;subtitle?:ReactNode;back?:boolean|(()=>void);wide?:boolean;onCancel?:()=>void
+  actions?:ReactNode;className?:string
 }){
   const app=useApp()
   const ref=useRef<HTMLDialogElement>(null)
@@ -119,12 +120,13 @@ export function Sheet({title,icon,children,foot,subtitle,back,wide=false,onCance
     }
   },[])
   const dismiss=onCancel||app.close
-  return <dialog ref={ref} className={'sheet'+(wide?' wide':'')} aria-labelledby={id}
-    onCancel={e=>{e.preventDefault();dismiss()}} onClick={e=>{if(e.target===e.currentTarget)dismiss()}}>
+  return <dialog ref={ref} className={'sheet'+(wide?' wide':'')+' '+className} aria-labelledby={id}
+    onCancel={e=>{e.preventDefault();if(typeof back==='function')back();else dismiss()}} onClick={e=>{if(e.target===e.currentTarget)dismiss()}}>
     <div className="sheet-inner">
       <div className="sheet-head">
-        {back&&<button className="icon-btn back" type="button" onClick={app.back} aria-label="返回"><ChevronLeft size={22}/></button>}
+        {back&&<button className="icon-btn back" type="button" onClick={typeof back==='function'?back:app.back} aria-label="返回"><ChevronLeft size={22}/></button>}
         {icon}<div><h2 id={id} tabIndex={-1}>{title}</h2>{subtitle&&<p>{subtitle}</p>}</div>
+        {actions}
         <button className="icon-btn close" type="button" aria-label="关闭" onClick={dismiss}><X size={20}/></button>
       </div>
       <div className="sheet-body">{children}</div>
