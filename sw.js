@@ -1,8 +1,8 @@
 /* Build-time substitutions intentionally restrict cache writes to this app. */
 const ROOT=new URL(self.registration.scope)
 const PREFIX='quotaflow:'+ROOT.pathname+':'
-const CACHE=PREFIX+'6a9ed54df80fef40'
-const SHELL=["assets/antigravity-color-DgAQAdn3.svg","assets/astra-rM7hD4p_.webp","assets/astra-sky-DZ3rl2oC.webp","assets/carbon-CDxpzz2Y.webp","assets/carbon-sky-kScUsLcB.webp","assets/index-Bh-cjgPC.css","assets/index-Du7n_B0D.js","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/luna-AIx8Efl-.webp","assets/luna-sky-u2lqeR2D.webp","assets/neon-BChapcw2.webp","assets/neon-sky-DbqUG1AW.webp","assets/react-Cb4AM5Ez.js","assets/schema-CggwnIz1.js","assets/sol-DWkFdbxg.webp","assets/sol-sky-DYmxlZzH.webp","assets/terra-l1NZFDj6.webp","assets/terra-sky-DYiwuc0s.webp","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
+const CACHE=PREFIX+'f0ae2b3b7aa8d143'
+const SHELL=["assets/antigravity-color-DgAQAdn3.svg","assets/astra-rM7hD4p_.webp","assets/astra-sky-DZ3rl2oC.webp","assets/carbon-CDxpzz2Y.webp","assets/carbon-sky-kScUsLcB.webp","assets/index-DEcOvoDC.css","assets/index-DEvKMzhy.js","assets/inter-latin-wght-normal-B-_oQOMI.woff2","assets/luna-AIx8Efl-.webp","assets/luna-sky-u2lqeR2D.webp","assets/neon-BChapcw2.webp","assets/neon-sky-DbqUG1AW.webp","assets/react-Cb4AM5Ez.js","assets/schema-CggwnIz1.js","assets/sol-DWkFdbxg.webp","assets/sol-sky-DYmxlZzH.webp","assets/terra-l1NZFDj6.webp","assets/terra-sky-DYiwuc0s.webp","assets/time-BDx6lZXm.js","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/quota.svg","index.html","manifest.webmanifest"].map(file=>new URL(file,ROOT).href)
 const INDEX=new URL('index.html',ROOT).href
 
 self.addEventListener('install',event=>{
